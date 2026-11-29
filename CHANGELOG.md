@@ -10,6 +10,70 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-11-30
+
+### 更新说明
+
+升级到 2.3.0 后需要重新配置 Notion。Notion 接入改为直连官方 API，旧版的 Maton 网关配置不再读取：在 [notion.so/developers](https://www.notion.so/developers) 新建个人访问令牌（功能勾选 Notion API），把令牌填入 `notion_token`，并在 `notion_databases` 里按 `名称:库ID` 逐行列出数据库。新增的 `播报忽略的状态`、`播报截止日窗口`、`播报显示条数` 保留默认值即可。版本号与同构的 AstrBot 插件对齐为 2.3.0。
+
+### 新增
+
+- 五个 Notion 数据库工具：列出数据库与属性结构、按过滤与排序查询、列出最近待办、新建页面、修改属性与归档页面。写入覆盖文本、数字、单选、多选、状态、日期、勾选、链接、邮箱、电话、人员、文件与关联；公式、汇总、创建与编辑时间等只读属性在写入时被拒绝并说明原因。
+- 工具 `notion_recent_todos`：按库列出最近的待办，默认合并已配置的库、跳过已完成与已搁置、按截止日升序；`include_completed` 为真时改为按最近修改倒序列出，用于找回刚被改过状态的那条。
+- 配置项 `notion_ignored_statuses`、`notion_due_horizon_days`、`notion_max_todos`，分别控制播报跳过的状态、截止日窗口与最多条数。
+- 日历同步改为取窗口内事件：CalDAV 改用 `REPORT calendar-query`，一轮的请求数从「每个事件一次」降到「每个日历一次」。
+- 周期事件按 RRULE 展开成一次次发生，展开失败时按单次事件处理；标题与备注里的逗号、分号、反斜杠与换行读写都能原样还原。
+
+### 变更
+
+- 破坏性变更：Notion 接入由 Maton 网关改为 Notion 官方 API，请求头 `Notion-Version: 2026-03-11`，查询走 data source 端点。配置项随之改名：`maton_api_key` → `notion_token`，`notion_db_ids` → `notion_databases`。
+- 播报不再依赖「事务」「阅读」两个固定库名与固定属性名：任意配置的数据库都能参与，状态、标题与日期属性按属性类型和常见命名自动识别。
+- 播报条数改由 `notion_max_todos` 控制，早安 intent 模板与 `{notion_todos}` 占位符保持不变。
+- 写入与删除按事件所属日历路由：本地日程记录来源日历与发生时刻，改期不再落到别的日历。
+- 日历列表不再要求 URL 里含 UUID：共享与订阅日历一并列出，只读日历在写入前就被识别并拒绝。
+- 订阅源（WebCal）与周期事件只改本地，不回写日历。
+- 九个 LLM 工具的说明统一表述风格。
+
+### 修复
+
+- 修复 WebCal 源返回 404 时被当成空日历、从而把本地日程当作已删除的问题；状态码非 2xx 现在记为读取失败，本轮不做删除。
+- 修复长标题在折行处被截断，以及标题与备注里的逗号、分号、反斜杠、换行丢失的问题。
+
+### 移除
+
+- Maton 网关客户端，以及按「事务」「阅读」识别库用途的逻辑。
+
+### Upgrading
+
+Notion has to be configured again after 2.3.0. The plugin now talks to the official API directly and no longer reads the old Maton gateway settings: create a personal access token at [notion.so/developers](https://www.notion.so/developers) with the Notion API capability, put it in `notion_token`, and list the databases line by line in `notion_databases` as `name:database_id`. The new `播报忽略的状态`, `播报截止日窗口` and `播报显示条数` options can keep their defaults. The version now matches the AstrBot plugin that shares the same code structure.
+
+### Added
+
+- Tool `notion_recent_todos`: lists recent to-dos per database, merging the configured ones by default, skipping completed and shelved rows and sorting by due date; with `include_completed` it returns rows by last edit time instead, which finds the one whose status was just changed.
+- Five Notion database tools: list databases with their schema, query with filters and sorting, list recent to-dos, create pages, update properties and archive pages. Writing covers text, number, select, multi-select, status, date, checkbox, URL, email, phone, people, files and relation; properties maintained by Notion (formula, rollup, created and edited times) are refused with an explanation.
+- Settings `notion_ignored_statuses`, `notion_due_horizon_days` and `notion_max_todos`, controlling which statuses the briefing skips, the due-date window and the number of rows.
+- Calendar sync now reads only the events inside a window: CalDAV uses `REPORT calendar-query`, cutting the requests per round from one per event to one per calendar.
+- Recurring events are expanded by RRULE into individual occurrences and treated as single events when expansion fails; commas, semicolons, backslashes and line breaks in summaries and notes survive a round trip.
+
+### Changed
+
+- Breaking change: Notion access moved from the Maton gateway to the official Notion API, with `Notion-Version: 2026-03-11` and queries sent to data source endpoints. The settings were renamed accordingly: `maton_api_key` → `notion_token`, `notion_db_ids` → `notion_databases`.
+- The briefing no longer depends on the two fixed databases "事务" and "阅读" or on fixed property names: any configured database takes part, and the status, title and date properties are detected by type and common naming.
+- The row count is now set by `notion_max_todos`; the morning intent template and the `{notion_todos}` placeholder are unchanged.
+- Writes and deletes are routed by the calendar an event came from: local schedules remember their source calendar and occurrence, so a rescheduled event no longer lands in another calendar.
+- Calendar listing no longer requires a UUID in the URL: shared and subscribed calendars are listed too, and read-only calendars are refused before any write.
+- Subscribed feeds (WebCal) and recurring events are changed locally only and never written back.
+- The descriptions of all nine LLM tools now share one wording style.
+
+### Fixed
+
+- Fixed a WebCal feed answering 404 being taken for an empty calendar, which made the local copies look deleted; a non-2xx status is now a read failure and no deletion happens in that round.
+- Fixed long summaries being cut at a folded line, and commas, semicolons, backslashes and line breaks being lost in summaries and notes.
+
+### Removed
+
+- The Maton gateway client and the logic that recognised databases by the names "事务" and "阅读".
+
 ## [2.0.1] - 2026-11-16
 
 ### 修复

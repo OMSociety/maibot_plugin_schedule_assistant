@@ -27,7 +27,8 @@
 | **习惯提醒** | 洗澡 / 睡觉 / 喝水，同样由 Maisaka 基于人格决定怎么说 |
 | **日程管理** | LLM 自然语言创建 / 删除 / 查询 / 修改日程（支持时间区间「9点到11点」与全天日程） |
 | **Apple 日历同步** | iCloud CalDAV 双向同步（读取 / 写入 / 删除事件），读写统一使用配置的时区 |
-| **Notion 待办** | 待办同步进早安数据（经第三方 Maton 网关中转），失败与空列表分别呈现 |
+| **Notion 待办** | 待办同步进早安数据，失败与空列表分别呈现；直连 Notion 官方 API |
+| **Notion 数据库工具** | LLM 按自然语言查看库结构、按条件查询、列出最近待办、新建页面、修改属性与归档，覆盖全部可写属性类型 |
 
 ---
 
@@ -55,6 +56,12 @@
 
 直接说「明天9点开会」/「明天9点到11点开组会」/「后天全天团建」/「删掉后天的组会」，bot 自动调工具。时间支持单点、区间、全天三种形态。
 
+### Notion 待办与数据库工具
+
+早安播报逐库取未完成条目，默认跳过「已完成」「已搁置」，只保留截止日落在今后 N 天内或未填截止日的条目，按截止日升序取前 N 条；状态、标题、日期三类属性按属性类型与常见命名自动定位，不要求固定的属性名。
+
+五个数据库工具让 bot 能看库结构、按条件查询、列出最近待办、新建页面、修改属性与归档页面。写入覆盖文本、数字、单选、多选、状态、日期、勾选、链接、邮箱、电话、人员、文件与关联；公式、汇总、创建时间等由 Notion 维护的只读属性会被拒绝并说明原因。
+
 ---
 
 ## 快速开始
@@ -68,11 +75,13 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
 1. **基础设置**：填写 `user_ids`（接收提醒的用户列表）与时区
 2. **日程提醒**：开启 `enable_schedule_reminder`，设提前量
 3. **习惯提醒**：默认开启，可调时间
-4. **（可选）外部服务**：心知天气 Key、Notion、Apple 日历
+4. **（可选）外部服务**：心知天气 Key、Notion 个人访问令牌与数据库列表、Apple 日历
 
 > **`user_ids` 填什么**：每项填 `platform:裸ID`，和全局 `operator`/`permission` 同一种格式（如 `qq:123456`）。`qq`=NapCat（QQ 协议）；接其它适配器填它上报的平台名。自包含、可混平台。
 
 > **时区**：`timezone` 填 IANA 时区名（如 `Asia/Shanghai`）。日程时间、调度、Apple 日历读写都按它解释；填了非法值会告警并回退 `Asia/Shanghai`。
+
+> **配置 Notion**：在 [notion.so/developers](https://www.notion.so/developers) 新建个人访问令牌，功能勾选 **Notion API**，复制令牌（以 `ntn_` 开头）填进 `notion_token`，再在 `notion_databases` 里逐行写要读写的库（`名称:库ID`，名称可省略，库 ID 是数据库链接里那段 32 位十六进制字符）。开发者工具是空页时先在 **设置 → 开发者** 启用开发者功能。
 
 ### 第三步：使用
 
@@ -122,11 +131,17 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
 | `apple_username` / `apple_app_password` / `apple_calendar_id` | string | `""` | Apple ID / App 专用密码 / 日历 ID |
 | `webcal_urls` | list | `[]` | WebCal 共享链接 |
 
+同步只读窗口内的时段（前 1 天到后 7 天），每轮每个日历一次请求；周期事件按规则展开成一次次发生；订阅源只读，本地改动不回写订阅地址。事件的来源日历会被记住，改期与删除回到原日历。
+
 ### 外部服务
 
 | 配置项 | 类型 | 默认值 | 说明 |
 |:------|:-----|:-------|:-----|
-| `maton_api_key` / `notion_db_ids` | string/list | `""`/`[]` | Notion 待办（经第三方 Maton 网关，密钥发往该第三方） |
+| `notion_token` | string | `""` | Notion 个人访问令牌（Notion 功能必需） |
+| `notion_databases` | list | `[]` | 要读写的数据库，每行 `名称:库ID`，如 `["事务:xxx", "阅读:yyy"]` |
+| `notion_ignored_statuses` | list | `["已完成", "已搁置"]` | 播报跳过的状态选项名；留空则只按状态分组过滤 |
+| `notion_due_horizon_days` | int | `7` | 播报截止日窗口（天），含已逾期；`0` 表示不限 |
+| `notion_max_todos` | int | `5` | 早安播报最多列出的待办条数 |
 | `weather_api_key` / `weather_city` | string | `""`/`北京` | 心知天气 |
 
 ### 提示词模板
@@ -150,13 +165,13 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
 >
 > **注意**：安全边界：对**域名**仅做主机名黑名单校验，**请求前不解析 DNS**，因此理论上仍存在 DNS rebinding（域名在校验通过后被解析到内网地址）的残余风险；对 **IP 字面量**则会完整校验私网 / 环回 / 链路本地 / 保留段。若部署环境对安全要求较高，建议在网络层（防火墙 / 出站代理白名单）再挡一道。
 
-### Notion 待办经第三方 Maton 网关中转（非直连）
+### Notion 数据只发往官方 API
 
-本插件的 Notion 待办功能**默认通过第三方服务 [Maton](https://maton.ai) 的网关 `gateway.maton.ai` 中转**，**并非直连 Notion 官方 API**：
+Notion 相关请求全部直连 `https://api.notion.com/v1`，请求头带 `Notion-Version: 2026-03-11`，令牌不会发往任何第三方网关。
 
-- 你在「外部服务 → Maton API Key」里填的 `maton_api_key`，会被作为 `Authorization: Bearer <key>` 头发送给 `gateway.maton.ai`（第三方服务器），而不是 `api.notion.com`；
-- 也就是说，**这个 Key（及其对应的 Notion 访问权限）会离开你的机器，交给 Maton 这个第三方**；
-- 因此，Maton 能访问插件为拉取待办而查询的数据：你配置的「事务」「阅读」数据库里的**标题、状态（进度）、截止日期**等字段内容。
+- 插件只读写 `notion_databases` 里列出的库；
+- 参数错误以中文提示返回给模型，密钥与环境细节不会出现在回复里；
+- 停用 Notion 功能把 `notion_token` 清空即可，令牌本身可在 Notion 的令牌列表里撤销。
 
 ## LLM 可调用工具
 
@@ -166,8 +181,15 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
 | `delete_schedule` | 删除日程 | schedule_id / title_keyword |
 | `list_schedules` | 查看未来几天的日程 | days（缺省 7） |
 | `update_schedule` | 修改日程（单点 / 区间 / 全天） | schedule_id / title / start / end / all_day |
+| `notion_list_databases` | 列出已配置的 Notion 库与属性结构 | with_schema / query |
+| `notion_query_database` | 按过滤与排序查询页面 | database / filter / sorts / limit |
+| `notion_recent_todos` | 列出最近的待办，默认跳过已完成与已搁置、按截止日升序；`include_completed` 改为按最近修改倒序列出 | database / limit / include_completed |
+| `notion_create_page` | 在数据库里新建页面 | database / properties |
+| `notion_update_page` | 修改属性或归档、恢复页面 | page_id / properties / archive |
 
 > **时间写法**：`start` / `end` 使用 ISO 8601 本地时间（`2026-11-16T09:00`）；全天日程只填日期（`2026-11-16`）并把 `all_day` 设为 `true`。过去的开始时间会被拒绝；中文口语由模型换算成 ISO 后再调用工具。
+
+> **Notion 写法**：`properties` 是属性名到值的对象，标题属性必填。文本给字符串，数字给数字，单选与状态给选项名，多选给「作业、论文」这样的字符串或数组，日期给 `2026-03-11`、`2026-03-11 09:00` 或 `2026-03-11 ~ 2026-03-15`，勾选给 `true` 或 `false`；属性名不确定时先让 bot 看一下库结构。`filter` 形如 `{"property": "进度", "equals": "未开始"}`，多条件用 `{"and": [...]}` 或 `{"or": [...]}`。
 
 ```
 用户: 帮我记一个日程，明天下午3点开组会，记得带电脑
@@ -187,6 +209,15 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
     📋 最近 7 天的日程：
     ━━━ 09-01 周一 ━━━
       ⏰ 14:30 │ 学术英语
+
+用户: 看看最近有什么待办
+-> notion_recent_todos(limit=5)
+   最近 5 条待办（按截止日升序）：
+   1. 交开题报告（2026-09-12 | 未开始 | 事务，id=...）
+
+用户: 记一条待办，周五交开题报告
+-> notion_create_page(database="事务", properties={"内容": "交开题报告", "截止日": "2026-09-12"})
+    ✅ 已在「事务」新建页面：交开题报告
 ```
 
 ---
@@ -207,6 +238,9 @@ A：能，需要同时满足：① `enable_schedule_reminder` 开启并设好提
 
 **Q：Apple 日历怎么配？**
 A：两种方式任选：Apple ID + **App 专用密码**（appleid.apple.com → 安全性 → App 专用密码），填 `apple_username / apple_app_password`；或只填 `webcal_urls` 订阅公开日历。读写时区由 `timezone` 决定。
+
+**Q：Notion 相关功能没反应？**
+A：先确认两件事：① `notion_token` 已填；② `notion_databases` 至少有一行。工具注册与早安播报都依赖这两项。若工具返回 403，说明令牌身份看不到该库：确认令牌建在这个工作区、库没被移走，且工作区没有关闭 API 访问。
 
 **Q：数据存在哪？**
 A：MaiBot 插件数据目录 `data/plugins/omsociety.schedule-assistant/schedule_data.json`。

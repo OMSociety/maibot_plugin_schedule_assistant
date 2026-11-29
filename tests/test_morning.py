@@ -32,7 +32,7 @@ class FakeNotion:
         self.pending = pending
         self.error = error
 
-    async def get_pending_transactions(self):
+    async def pending_tasks(self):
         if self.error:
             raise self.error
         return self.pending

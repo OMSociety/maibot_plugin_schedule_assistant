@@ -43,12 +43,48 @@ from .reminders.schedule import (
 )
 from .schedule_store import ScheduleStore
 from .services.weather import WeatherService
+from .tools.notion_tools import (
+    create_page as notion_create_page,
+    list_databases as notion_list_databases,
+    query_database as notion_query_database,
+    recent_todos as notion_recent_todos,
+    update_page as notion_update_page,
+)
 from .tools.schedule_tools import (
     create_schedule,
     delete_schedule,
     list_schedules,
     update_schedule,
 )
+
+
+def parse_notion_databases(entries: Any) -> list[tuple[str, str]]:
+    """把 ``名称:数据库ID`` 解析成 ``[(名称, ID)]``。
+
+    名称可省略（此时为空串，展示时用 Notion 里的库标题）；重复 ID 只保留首次
+    出现的一项。数据库 ID 本身不含冒号，冒号右侧为空时按纯 ID 处理。
+    """
+    result: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for entry in entries or ():
+        text = str(entry).strip().replace("：", ":")
+        if not text:
+            continue
+        label = ""
+        value = text
+        if ":" in text:
+            head, _, tail = text.partition(":")
+            if tail.strip():
+                label, value = head.strip(), tail.strip()
+            else:
+                value = head.strip()
+        value = value.strip()
+        key = value.replace("-", "").lower()
+        if not value or key in seen:
+            continue
+        seen.add(key)
+        result.append((label, value))
+    return result
 
 
 # ============ 配置模型 ============
@@ -532,43 +568,112 @@ class ExternalServicesSettingsConfig(PluginConfigBase):
         "ja-JP": {"title": "外部サービス", "description": "外部サービス"},
     }
 
-    maton_api_key: str = Field(
+    notion_token: str = Field(
         default="",
         description=(
-            "Maton API Key（第三方网关）。此密钥会作为 Bearer 头发送给第三方 "
-            "gateway.maton.ai，而非直连 Notion 官方 API；详见 README「数据安全与隐私」"
+            "Notion 令牌。在 https://www.notion.so/developers 创建个人访问令牌后复制，"
+            "以 ntn_ 开头；需先在工作区设置里启用开发者功能"
         ),
         json_schema_extra={
-            "label": "Maton API Key（第三方网关）",
-            "hint": "发往 gateway.maton.ai，非 Notion 官方直连",
+            "label": "Notion 令牌",
+            "hint": "在 notion.so/developers 创建个人访问令牌后复制，以 ntn_ 开头",
             "i18n": {
                 "en-US": {
-                    "label": "Maton API Key (third-party gateway)",
-                    "hint": "Sent to gateway.maton.ai, not the official Notion API",
+                    "label": "Notion Token",
+                    "hint": "Create a personal access token at notion.so/developers and copy it, "
+                    "which starts with ntn_",
                 },
                 "ja-JP": {
-                    "label": "Maton API Key（サードパーティーゲートウェイ）",
-                    "hint": "gateway.maton.ai に送信され、Notion 公式への直接接続ではありません",
+                    "label": "Notion トークン",
+                    "hint": "notion.so/developers で個人アクセストークンを作成してコピー"
+                    "（ntn_ で始まる）",
                 },
             },
         },
     )
-    notion_db_ids: list[str] = Field(
+    notion_databases: list[str] = Field(
         default_factory=list,
-        description="Notion 数据库 ID 列表（可带 事务:/阅读: 前缀）",
+        description=(
+            "Notion 数据库列表。每行一个，格式 名称:数据库ID，名称可省略；"
+            "ID 是数据库链接里的 32 位字符"
+        ),
         json_schema_extra={
-            "label": "Notion 数据库 ID",
-            "hint": "可带 事务:/阅读: 前缀",
+            "label": "Notion 数据库列表",
+            "hint": "每行一个 名称:数据库ID，名称可省；ID 是数据库链接里的 32 位字符",
             "i18n": {
                 "en-US": {
-                    "label": "Notion Database IDs",
-                    "hint": "May carry a 事务:/阅读: prefix "
-                    "(transaction:/reading: also accepted)",
+                    "label": "Notion Databases",
+                    "hint": "One per line as name:database_id, the name being optional; "
+                    "the ID is the 32-character string in the database URL",
                 },
                 "ja-JP": {
-                    "label": "Notion データベース ID",
-                    "hint": "先頭に 事务:/阅读: のプレフィックスを付けられます"
-                    "（transaction:/reading: も可）",
+                    "label": "Notion データベース一覧",
+                    "hint": "名称:データベースID の形式で行ごとに記入（名称は省略可）；"
+                    "ID はデータベース URL に含まれる 32 文字",
+                },
+            },
+        },
+    )
+    notion_ignored_statuses: list[str] = Field(
+        default_factory=lambda: ["已完成", "已搁置"],
+        description=(
+            "播报忽略的状态。状态为这些选项的条目不进早安播报，如 已完成、已搁置；"
+            "留空则只按状态分组过滤"
+        ),
+        json_schema_extra={
+            "label": "播报忽略的状态",
+            "hint": "如 已完成、已搁置；留空则只按状态分组过滤",
+            "i18n": {
+                "en-US": {
+                    "label": "Statuses Skipped in the Briefing",
+                    "hint": "Such as 已完成 or 已搁置; leave empty to filter by status "
+                    "group alone",
+                },
+                "ja-JP": {
+                    "label": "配信で除外するステータス",
+                    "hint": "例：已完成、已搁置；空欄ならステータスグループだけで絞り込み",
+                },
+            },
+        },
+    )
+    notion_due_horizon_days: int = Field(
+        default=7,
+        description=(
+            "播报截止日窗口。只播报截止日期在今后 N 天内（含已逾期）的待办，"
+            "单位天；0 表示不限"
+        ),
+        json_schema_extra={
+            "label": "播报截止日窗口",
+            "hint": "只播报今后 N 天内（含已逾期）的待办，单位天；0 表示不限",
+            "i18n": {
+                "en-US": {
+                    "label": "Due-Date Window",
+                    "hint": "Only to-dos due within the next N days, overdue ones "
+                    "included, in days; 0 means no date limit",
+                },
+                "ja-JP": {
+                    "label": "期限の対象期間",
+                    "hint": "期限が今後 N 日以内（期限切れを含む）の ToDo だけを配信"
+                    "（日単位）；0 で期限を問いません",
+                },
+            },
+        },
+    )
+    notion_max_todos: int = Field(
+        default=5,
+        description="播报显示条数。早安播报最多列出的 Notion 待办行数",
+        json_schema_extra={
+            "label": "播报显示条数",
+            "hint": "早安播报最多列出的 Notion 待办行数",
+            "i18n": {
+                "en-US": {
+                    "label": "Rows in the Briefing",
+                    "hint": "How many Notion to-do rows the morning briefing lists "
+                    "at most",
+                },
+                "ja-JP": {
+                    "label": "配信に出す件数",
+                    "hint": "朝のブリーフィングに出す Notion ToDo の最大行数",
                 },
             },
         },
@@ -747,7 +852,7 @@ class PluginBaseConfig(PluginConfigBase):
     }
 
     config_version: str = Field(
-        default="2.0.0",
+        default="2.1.0",
         description="配置版本号",
         json_schema_extra={
             "label": "配置版本",
@@ -944,37 +1049,20 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
                     }
                 )
 
-            notion_ids = conf.external_services.notion_db_ids or []
-            maton_key = conf.external_services.maton_api_key
-            if notion_ids and maton_key:
-                transaction_db = reading_db = ""
-                for item in notion_ids:
-                    if isinstance(item, dict):
-                        name = str(item.get("name", "")).strip().lower()
-                        db_id = str(item.get("id", "")).strip()
-                    elif isinstance(item, str):
-                        raw = item.strip()
-                        if ":" in raw:
-                            name, db_id = (part.strip() for part in raw.split(":", 1))
-                            name, db_id = name.lower(), db_id
-                        else:
-                            name, db_id = "", raw
-                    else:
-                        continue
-                    if name in ("事务", "transaction"):
-                        transaction_db = db_id
-                    elif name in ("阅读", "reading"):
-                        reading_db = db_id
-                    elif not transaction_db:
-                        transaction_db = db_id
-                    elif not reading_db:
-                        reading_db = db_id
+            services = conf.external_services
+            databases = parse_notion_databases(services.notion_databases)
+            if services.notion_token and databases:
                 self.notion_client = NotionClient(
-                    maton_key,
-                    transaction_db,
-                    reading_db,
+                    services.notion_token,
+                    databases,
+                    self._timezone,
+                    ignored_statuses=list(services.notion_ignored_statuses),
+                    due_horizon_days=services.notion_due_horizon_days,
                     logger=self.ctx.logger,
-                    timezone=self._timezone,
+                )
+            elif services.notion_token:
+                self.ctx.logger.warning(
+                    f"{LOG_PREFIX} 已填写 Notion 令牌但数据库列表为空，已跳过 Notion"
                 )
 
             if conf.calendar_sync.enable_apple_calendar_sync:
@@ -992,6 +1080,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
                         caldav_host=conf.calendar_sync.apple_caldav_host.strip()
                         or None,
                         timezone=self._timezone,
+                        logger=self.ctx.logger,
                     )
                 else:
                     self.ctx.logger.warning(
@@ -1004,6 +1093,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
                 self.notion_client,
                 self.apple_calendar,
                 self._timezone,
+                max_todos=services.notion_max_todos,
             )
             self._services_ready = True
             self.ctx.logger.info(f"{LOG_PREFIX} 外部服务初始化完成")
@@ -1210,7 +1300,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "create_schedule",
-        description="创建新日程。当用户想要添加一个日程安排时调用。",
+        description="创建新日程。用户要添加日程安排时调用。",
         brief_description="创建日程",
         detailed_description=(
             "参数说明：\n"
@@ -1268,7 +1358,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "delete_schedule",
-        description="删除日程。用于当用户想要取消或删除一个日程时调用。",
+        description="删除日程。用户要取消或删除日程时调用。",
         brief_description="删除日程",
         detailed_description=(
             "参数说明：\n"
@@ -1301,7 +1391,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "list_schedules",
-        description="查看日程列表。当用户想要查询日程安排时调用。",
+        description="查看日程列表。用户要查看自己有哪些日程安排时调用。",
         brief_description="查看日程",
         detailed_description="参数说明：\n- days：integer，可选。查看未来几天的日程，缺省 7 天。",
         parameters=[
@@ -1319,7 +1409,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "update_schedule",
-        description="修改日程。用于当用户想要修改日程的时间或标题时调用。",
+        description="修改日程。用户要修改日程的时间或标题时调用。",
         brief_description="修改日程",
         detailed_description=(
             "参数说明：\n"
@@ -1372,6 +1462,232 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
             kwargs.get("start", ""),
             kwargs.get("end", ""),
             bool(kwargs.get("all_day")),
+            kwargs.get("message"),
+        )
+
+    # ── @Tool: Notion 数据库（4 个）──────────────────────
+
+    @Tool(
+        "notion_list_databases",
+        description="列出已配置的 Notion 数据库及其属性结构。",
+        brief_description="查看 Notion 数据库",
+        detailed_description=(
+            "新建或修改页面前先调用，确认属性名与可选项。"
+            "仅在插件配置的 user_ids 会话中可用。\n"
+            "- with_schema：boolean，可选，默认 false。是否显示属性结构"
+            "（属性名、类型、可选项）。\n"
+            "- query：string，可选。给了就在工作区里搜索数据库，"
+            "返回的 id 可直接用于其他工具。"
+        ),
+        parameters=[
+            ToolParameterInfo(
+                name="with_schema",
+                param_type=ToolParamType.BOOLEAN,
+                description="是否显示属性结构，默认 false",
+                required=False,
+            ),
+            ToolParameterInfo(
+                name="query",
+                param_type=ToolParamType.STRING,
+                description="搜索关键词；给了就在工作区里搜索数据库，不再看配置",
+                required=False,
+            ),
+        ],
+    )
+    async def handle_notion_list_databases(self, **kwargs):
+        await self._ensure_services()
+        return await notion_list_databases(
+            self,
+            bool(kwargs.get("with_schema")),
+            kwargs.get("query", ""),
+            kwargs.get("message"),
+        )
+
+    @Tool(
+        "notion_query_database",
+        description="查询 Notion 数据库里的页面，支持过滤与排序。",
+        brief_description="查询 Notion 数据库",
+        detailed_description=(
+            "database 填库名或库 ID，省略则用第一个已配置的库。"
+            "仅在插件配置的 user_ids 会话中可用。\n"
+            "- database：string，可选。库名或库 ID。\n"
+            '- filter：object，可选。形如 {"property": "进度", "equals": "未开始"}，'
+            '多条件用 {"and": [{...}, {...}]} 或 {"or": [...]}；也可传 JSON 字符串。'
+            "操作符按属性类型：文本 equals/does_not_equal/contains/does_not_contain/"
+            "starts_with/ends_with，数字 greater_than/greater_than_or_equal_to/less_than/"
+            "less_than_or_equal_to，日期 equals/before/after/on_or_before/on_or_after，"
+            "选项 equals/does_not_equal，多选 contains/does_not_contain，勾选 equals，"
+            "通用 is_empty/is_not_empty。\n"
+            "- sorts：object，可选。形如 "
+            '[{"property": "截止日", "direction": "ascending"}]；也可传 JSON 字符串。\n'
+            "- limit：integer，可选。最多返回多少条，默认 20，上限 100。"
+        ),
+        parameters=[
+            ToolParameterInfo(
+                name="database",
+                param_type=ToolParamType.STRING,
+                description="库名或库 ID；省略则用第一个已配置的库",
+                required=False,
+            ),
+            ToolParameterInfo(
+                name="filter",
+                param_type=ToolParamType.OBJECT,
+                description="过滤条件；也可传 JSON 字符串，省略则不筛选",
+                required=False,
+                additional_properties=True,
+            ),
+            ToolParameterInfo(
+                name="sorts",
+                param_type=ToolParamType.OBJECT,
+                description='排序条件，如 [{"property": "截止日"}]；也可传 JSON 字符串',
+                required=False,
+                additional_properties=True,
+            ),
+            ToolParameterInfo(
+                name="limit",
+                param_type=ToolParamType.INTEGER,
+                description="最多返回多少条，默认 20，上限 100",
+                required=False,
+            ),
+        ],
+    )
+    async def handle_notion_query_database(self, **kwargs):
+        await self._ensure_services()
+        return await notion_query_database(
+            self,
+            kwargs.get("database", ""),
+            kwargs.get("filter"),
+            kwargs.get("sorts"),
+            kwargs.get("limit"),
+            kwargs.get("message"),
+        )
+
+    @Tool(
+        "notion_recent_todos",
+        description="列出最近的 Notion 待办。",
+        brief_description="查看最近 Notion 待办",
+        detailed_description=(
+            "默认合并全部已配置的库、跳过已完成与已搁置、按截止日升序，"
+            "并附状态与页面 id。"
+            "仅在插件配置的 user_ids 会话中可用。\n"
+            "- database：string，可选。库名或库 ID，省略则合并全部已配置的库。\n"
+            "- limit：integer，可选。最多返回多少条，默认 10，上限 50。\n"
+            "- include_completed：boolean，可选。为 true 时不再按状态过滤，"
+            "改为按最近修改倒序列出，用于找回刚被改过状态（含误标为已完成）的那条。"
+        ),
+        parameters=[
+            ToolParameterInfo(
+                name="database",
+                param_type=ToolParamType.STRING,
+                description="库名或库 ID；省略则合并全部已配置的库",
+                required=False,
+            ),
+            ToolParameterInfo(
+                name="limit",
+                param_type=ToolParamType.INTEGER,
+                description="最多返回多少条，默认 10，上限 50",
+                required=False,
+            ),
+            ToolParameterInfo(
+                name="include_completed",
+                param_type=ToolParamType.BOOLEAN,
+                description="true 时连已完成一起列出并按最近修改排序，默认 false",
+                required=False,
+            ),
+        ],
+    )
+    async def handle_notion_recent_todos(self, **kwargs):
+        await self._ensure_services()
+        return await notion_recent_todos(
+            self,
+            kwargs.get("database", ""),
+            kwargs.get("limit"),
+            kwargs.get("include_completed", False),
+            kwargs.get("message"),
+        )
+
+    @Tool(
+        "notion_create_page",
+        description="在 Notion 数据库里新建一页，如添加一条待办。",
+        brief_description="新建 Notion 页面",
+        detailed_description=(
+            "database 填库名或库 ID；properties 是属性名到值的对象，标题属性必填。"
+            "仅在插件配置的 user_ids 会话中可用。\n"
+            "- database：string，可选。库名或库 ID。\n"
+            "- properties：object，必填。形如 "
+            '{"内容": "写开题报告", "截止日": "2026-03-11", "优先级": "高"}；'
+            "也可传 JSON 字符串。值写法：文本给字符串，数字给数字，"
+            "单选与状态给选项名，多选给「作业、论文」这样的字符串或数组，"
+            "日期给 2026-03-11、2026-03-11 09:00 或 2026-03-11 ~ 2026-03-15，"
+            "勾选给 true 或 false；公式、汇总、创建时间等只读属性不能写。"
+        ),
+        parameters=[
+            ToolParameterInfo(
+                name="database",
+                param_type=ToolParamType.STRING,
+                description="库名或库 ID；省略则用第一个已配置的库",
+                required=False,
+            ),
+            ToolParameterInfo(
+                name="properties",
+                param_type=ToolParamType.OBJECT,
+                description="属性名到值的对象；也可传 JSON 字符串",
+                required=True,
+                additional_properties=True,
+            ),
+        ],
+    )
+    async def handle_notion_create_page(self, **kwargs):
+        await self._ensure_services()
+        return await notion_create_page(
+            self,
+            kwargs.get("database", ""),
+            kwargs.get("properties"),
+            kwargs.get("message"),
+        )
+
+    @Tool(
+        "notion_update_page",
+        description="修改 Notion 页面的属性，或归档与恢复页面。",
+        brief_description="修改 Notion 页面",
+        detailed_description=(
+            "page_id 用 notion_query_database 查到；properties 只给要改的属性。"
+            "仅在插件配置的 user_ids 会话中可用。\n"
+            "- page_id：string，必填。页面 ID。\n"
+            "- properties：object，可选。写法同 notion_create_page，"
+            "日期设为 null 表示清空；也可传 JSON 字符串。\n"
+            "- archive：boolean，可选。true 归档（移入回收站），false 恢复，"
+            "不给则不动归档状态。"
+        ),
+        parameters=[
+            ToolParameterInfo(
+                name="page_id",
+                param_type=ToolParamType.STRING,
+                description="页面 ID",
+                required=True,
+            ),
+            ToolParameterInfo(
+                name="properties",
+                param_type=ToolParamType.OBJECT,
+                description="要修改的属性；也可传 JSON 字符串",
+                required=False,
+                additional_properties=True,
+            ),
+            ToolParameterInfo(
+                name="archive",
+                param_type=ToolParamType.BOOLEAN,
+                description="true 归档，false 恢复，不给则不改",
+                required=False,
+            ),
+        ],
+    )
+    async def handle_notion_update_page(self, **kwargs):
+        await self._ensure_services()
+        return await notion_update_page(
+            self,
+            kwargs.get("page_id", ""),
+            kwargs.get("properties"),
+            kwargs.get("archive"),
             kwargs.get("message"),
         )
 

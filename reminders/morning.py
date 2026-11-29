@@ -7,12 +7,21 @@ from .. import notices
 
 
 class MorningBriefing:
-    def __init__(self, store, weather, notion, apple_calendar, tz: ZoneInfo):
+    def __init__(
+        self,
+        store,
+        weather,
+        notion,
+        apple_calendar,
+        tz: ZoneInfo,
+        max_todos: int = 5,
+    ):
         self.store = store
         self.weather = weather
         self.notion = notion
         self.apple = apple_calendar
         self.tz = tz
+        self.max_todos = max(1, int(max_todos or 5))
 
     async def weather_text(self) -> tuple[str, str]:
         if not self.weather:
@@ -82,7 +91,7 @@ class MorningBriefing:
         if not self.notion:
             return None
         try:
-            pending = await self.notion.get_pending_transactions()
+            pending = await self.notion.pending_tasks()
         except Exception:
             return "获取失败"
         if pending is None:
@@ -90,7 +99,7 @@ class MorningBriefing:
         if not pending:
             return "暂无"
         lines = []
-        for task in pending[:5]:
+        for task in pending[: self.max_todos]:
             ddl = notices.format_ddl(task.get("ddl", ""), self.tz)
             title = task.get("title", "(无标题)")
             lines.append(f"- {ddl} | {title}" if ddl else f"- {title}")

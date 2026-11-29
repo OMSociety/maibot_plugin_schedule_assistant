@@ -43,14 +43,13 @@ class FakeApple:
         self.calls: list[tuple] = []
 
     async def create_event(self, **kwargs):
+        if "uid" in kwargs:
+            self.calls.append(("update", kwargs.get("uid"), kwargs))
+            return self.uid if self.update_ok else None
         self.calls.append(("create", kwargs))
         return self.uid
 
-    async def update_event(self, uid, **kwargs):
-        self.calls.append(("update", uid, kwargs))
-        return self.update_ok
-
-    async def delete_event(self, uid):
+    async def delete_event(self, uid, calendar_id=None):
         self.calls.append(("delete", uid))
         return self.delete_ok
 

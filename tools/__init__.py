@@ -1,5 +1,11 @@
-"""日程管理 LLM 工具模块（MaiBot 插件版）"""
+"""日程助手：LLM 工具包。"""
 
+from .notion_tools import (
+    create_page,
+    list_databases,
+    query_database,
+    update_page,
+)
 from .schedule_tools import (
     create_schedule,
     delete_schedule,
@@ -7,4 +13,13 @@ from .schedule_tools import (
     update_schedule,
 )
 
-__all__ = ["create_schedule", "delete_schedule", "list_schedules", "update_schedule"]
+__all__ = [
+    "create_page",
+    "create_schedule",
+    "delete_schedule",
+    "list_databases",
+    "list_schedules",
+    "query_database",
+    "update_page",
+    "update_schedule",
+]

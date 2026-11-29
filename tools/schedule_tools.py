@@ -25,6 +25,13 @@ def _log(plugin):
     return plugin.ctx.logger
 
 
+def _is_feed_source(item) -> bool:
+    """订阅源（WebCal）事件只读，不能写回。"""
+    return (item.apple_calendar_id or "").startswith(
+        ("http://", "https://", "webcal://")
+    )
+
+
 def _target_from_message(plugin, message: dict | None) -> str:
     """把消息的 platform 与发送者裸 ID 拼成存储/推送用的完整目标。"""
     if isinstance(message, dict):
@@ -179,12 +186,17 @@ async def delete_schedule(
     item = matches[0]
     apple = plugin.apple_calendar
     if item.apple_uid and apple is not None:
-        ok = await apple.delete_event(item.apple_uid)
-        if not ok:
-            _log(plugin).warning(
-                f"[schedule] 删除 Apple 事件失败，保留本地日程 id={item.id}"
+        if item.apple_recurring or _is_feed_source(item):
+            _log(plugin).info(f"[schedule] 周期或订阅源事件只在本地移除 id={item.id}")
+        else:
+            ok = await apple.delete_event(
+                item.apple_uid, item.apple_calendar_id or None
             )
-            return "删除 Apple 日历事件失败，本地日程已保留，请稍后重试。"
+            if not ok:
+                _log(plugin).warning(
+                    f"[schedule] 删除 Apple 事件失败，保留本地日程 id={item.id}"
+                )
+                return "删除 Apple 日历事件失败，本地日程已保留，请稍后重试。"
     await plugin.store.remove_item(target, item.id)
     return f"已删除日程「{item.title}」✅"
 
@@ -275,27 +287,33 @@ async def update_schedule(
         return "没有需要修改的内容。"
     await plugin.store.update_item(target, item)
     apple = plugin.apple_calendar
-    if item.apple_uid and apple is not None:
-        start_dt = (
-            datetime.fromisoformat(item.time)
-            if len(item.time) > 10
-            else datetime.combine(date.fromisoformat(item.time), time.min)
-        )
-        end_dt = datetime.fromisoformat(item.end_time) if item.end_time else None
-        ok = await apple.update_event(
-            item.apple_uid,
-            summary=item.title,
-            start=start_dt,
-            end=end_dt,
-            description=item.context,
-            all_day=item.all_day,
-        )
-        if not ok:
-            item.apple_uid = ""
-            await plugin.store.update_item(target, item)
-            _log(plugin).warning(
-                f"[schedule] 更新 Apple 事件失败，已清空 apple_uid id={item.id}"
+    if item.apple_uid and apple is not None and not _is_feed_source(item):
+        if item.apple_recurring:
+            _log(plugin).info(
+                f"[schedule] 周期事件不改写日历主记录，只保留本地修改 id={item.id}"
             )
+        else:
+            start_dt = (
+                datetime.fromisoformat(item.time)
+                if len(item.time) > 10
+                else datetime.combine(date.fromisoformat(item.time), time.min)
+            )
+            end_dt = datetime.fromisoformat(item.end_time) if item.end_time else None
+            updated_uid = await apple.create_event(
+                summary=item.title,
+                start=start_dt,
+                end=end_dt,
+                calendar_id=item.apple_calendar_id or None,
+                description=item.context,
+                all_day=item.all_day,
+                uid=item.apple_uid,
+            )
+            if not updated_uid:
+                item.apple_uid = ""
+                await plugin.store.update_item(target, item)
+                _log(plugin).warning(
+                    f"[schedule] 更新 Apple 事件失败，已清空 apple_uid id={item.id}"
+                )
     label = time_label(
         datetime.fromisoformat(item.time)
         if len(item.time) > 10
