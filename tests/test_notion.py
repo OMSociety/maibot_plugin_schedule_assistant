@@ -11,6 +11,7 @@ from schedule_assistant.notion_props import (
     NotionValueError,
     complete_options,
     date_property,
+    describe_lines,
     find_property,
     option_names,
     property_payload,
@@ -563,6 +564,21 @@ def test_find_property_and_schema_helpers():
     select_only = {"状态": {"type": "select", "select": {"options": [{"name": "x"}]}}}
     assert status_property(select_only)[0] == "状态"
     assert status_property({"数值": {"type": "number", "number": {}}}) is None
+
+
+def test_describe_lines_lists_status_options_not_group_names():
+    lines = describe_lines(SCHEMA)
+    status_line = next(line for line in lines if line.startswith("进度 "))
+    assert "未开始" in status_line and "已完成" in status_line
+    assert "分组" not in status_line and "Complete" not in status_line
+    assert "内容 (title)" in lines
+
+
+def test_status_payload_names_the_group_that_was_mistaken_for_an_option():
+    with pytest.raises(NotionValueError) as excinfo:
+        property_payload(SCHEMA["进度"], "Complete")
+    message = str(excinfo.value)
+    assert "状态分组名" in message and "已完成" in message
 
 
 def test_property_text_renders_page_values():

@@ -465,7 +465,9 @@ def checkbox_payload(raw: Any) -> bool:
     raise NotionValueError(f"复选框只接受 true/false，收到 {raw!r}")
 
 
-def _choice_name(raw: Any, names: list[str], label: str) -> dict[str, Any]:
+def _choice_name(
+    raw: Any, names: list[str], label: str, groups: dict[str, set[str]] | None = None
+) -> dict[str, Any]:
     if isinstance(raw, dict):
         name = str(raw.get("name") or "").strip()
     else:
@@ -473,8 +475,11 @@ def _choice_name(raw: Any, names: list[str], label: str) -> dict[str, Any]:
     if not name:
         return {"name": ""}
     if names and name not in names:
+        hint = ""
+        if name in (groups or {}):
+            hint = f"「{name}」是状态分组名，不是可写选项；"
         raise NotionValueError(
-            f"{label}没有选项「{name}」；可用选项：{'、'.join(names)}"
+            f"{label}没有选项「{name}」；{hint}可用选项：{'、'.join(names)}"
         )
     return {"name": name}
 
@@ -511,7 +516,7 @@ def property_payload(schema: Any, raw: Any) -> dict[str, Any]:
     if kind in CHOICE_TYPES:
         if raw is None or (isinstance(raw, str) and not raw.strip()):
             return {kind: None}
-        choice = _choice_name(raw, option_names(schema), label)
+        choice = _choice_name(raw, option_names(schema), label, status_groups(schema))
         return {kind: None if not choice["name"] else choice}
     if kind == "multi_select":
         if raw is None:
@@ -520,7 +525,7 @@ def property_payload(schema: Any, raw: Any) -> dict[str, Any]:
         names = option_names(schema)
         chosen: list[dict[str, Any]] = []
         for item in values:
-            choice = _choice_name(item, names, label)
+            choice = _choice_name(item, names, label, status_groups(schema))
             if choice["name"]:
                 chosen.append(choice)
         return {"multi_select": chosen}
@@ -588,18 +593,7 @@ def describe_lines(
             continue
         kind = type_of(schema)
         extra = ""
-        if kind == "status":
-            groups = status_groups(schema)
-            parts = [
-                f"{group}（{'/'.join(sorted(names))}）"
-                for group, names in groups.items()
-                if names
-            ]
-            extra = "；分组：" + "，".join(parts) if parts else ""
-            if not parts:
-                names = option_names(schema)
-                extra = f"：{'、'.join(names)}" if names else ""
-        elif kind in ("select", "multi_select"):
+        if kind in ("status", "select", "multi_select"):
             names = option_names(schema)
             extra = f"：{'、'.join(names)}" if names else ""
         elif kind in READ_ONLY_TYPES:
