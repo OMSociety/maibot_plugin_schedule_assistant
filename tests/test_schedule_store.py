@@ -1,13 +1,19 @@
 """JSON 日程存储与 Apple 合并。"""
 
 import asyncio
-import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from schedule_assistant.schedule_store import ScheduleItem, ScheduleStore
 
 TZ = ZoneInfo("Asia/Shanghai")
+
+
+class QuietLogger:
+    """记录器桩：插件只要求记录器有日志方法，测试不关心日志内容。"""
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
 
 
 def run(coro):
@@ -17,6 +23,7 @@ def run(coro):
 def make_store(tmp_path) -> ScheduleStore:
     store = ScheduleStore()
     store.set_data_dir(str(tmp_path))
+    store.logger = QuietLogger()
     return store
 
 
@@ -172,7 +179,6 @@ def test_sync_drops_past_and_keeps_future_and_local_items(tmp_path):
 
 def test_migrate_user_moves_items_and_drops_old_key(tmp_path):
     store = make_store(tmp_path)
-    store.logger = logging.getLogger("test")
     item = ScheduleItem.create(title="组会", time="2026-09-10 09:00")
     run(store.add_item("10001", item))
 
@@ -185,7 +191,6 @@ def test_migrate_user_moves_items_and_drops_old_key(tmp_path):
 
 def test_migrate_user_merges_existing_target_data(tmp_path):
     store = make_store(tmp_path)
-    store.logger = logging.getLogger("test")
     run(
         store.add_item(
             "10001", ScheduleItem.create(title="旧", time="2026-09-10 09:00")
@@ -204,7 +209,6 @@ def test_migrate_user_merges_existing_target_data(tmp_path):
 
 def test_migrate_user_dedupes_by_apple_uid(tmp_path):
     store = make_store(tmp_path)
-    store.logger = logging.getLogger("test")
     old_apple = ScheduleItem.create(title="旧 Apple", time="2026-09-10 09:00")
     old_apple.apple_uid = "apple-1"
     run(store.add_item("10001", old_apple))

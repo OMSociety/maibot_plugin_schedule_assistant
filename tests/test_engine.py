@@ -1,10 +1,15 @@
 """调度薄层的触发解析。"""
 
-import logging
-
 from apscheduler.triggers.cron import CronTrigger
 
 from schedule_assistant.engine import TimedMessageEngine
+
+
+class QuietLogger:
+    """记录器桩：插件只要求记录器有日志方法，测试不关心日志内容。"""
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
 
 
 class FakeScheduler:
@@ -26,7 +31,7 @@ class FakeScheduler:
 
 
 def make_engine():
-    return TimedMessageEngine(FakeScheduler(), logging.getLogger("test"))
+    return TimedMessageEngine(FakeScheduler(), QuietLogger())
 
 
 async def handler():
