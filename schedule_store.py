@@ -234,7 +234,11 @@ class ScheduleStore:
         allow_delete: bool,
         now: datetime,
     ) -> dict[str, int]:
-        """把 Apple 事件并入本地日程；空事件列表直接跳过，避免误删。"""
+        """把 Apple 事件并入本地日程；空事件列表直接跳过，避免误删。
+
+        获删除授权时，苹果来源的条目只要不是「未来超出窗口」就按缺席删除：
+        窗口外的历史既无法核对也不再参与提醒，留着只会越积越多。
+        """
         stats = {"added": 0, "updated": 0, "deleted": 0}
         if not apple_events:
             return stats
@@ -315,19 +319,18 @@ class ScheduleStore:
                     existing["last_triggered"] = None
                     stats["updated"] += 1
             if allow_delete:
-                window_lo = now_naive - timedelta(days=1)
                 window_hi = now_naive + timedelta(days=7)
 
-                def _within_window(item: dict) -> bool:
+                def _beyond_window(item: dict) -> bool:
                     parsed = self._event_time(item.get("time", ""), tz)
-                    return parsed is not None and window_lo <= parsed[1] <= window_hi
+                    return parsed is not None and parsed[1] > window_hi
 
                 kept = [
                     item
                     for item in items
                     if not (
                         item.get("apple_uid")
-                        and _within_window(item)
+                        and not _beyond_window(item)
                         and (item["apple_uid"], item.get("apple_occurrence") or "")
                         not in apple_keys
                     )

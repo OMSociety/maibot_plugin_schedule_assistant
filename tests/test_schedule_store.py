@@ -122,6 +122,54 @@ def test_sync_deletes_missing_uid_only_when_allowed(tmp_path):
     assert allowed["deleted"] == 1 and len(run(store.list_items("u1"))) == 1
 
 
+def test_sync_drops_past_and_keeps_future_and_local_items(tmp_path):
+    store = make_store(tmp_path)
+    now = datetime(2026, 9, 10, 8, 0, tzinfo=TZ)
+    run(
+        store.add_item(
+            "u1",
+            ScheduleItem.create(
+                title="旧课", time="2026-09-07 09:00", apple_uid="past"
+            ),
+        )
+    )
+    run(
+        store.add_item(
+            "u1",
+            ScheduleItem.create(
+                title="远期", time="2026-09-20 09:00", apple_uid="ahead"
+            ),
+        )
+    )
+    run(
+        store.add_item(
+            "u1", ScheduleItem.create(title="自己记的", time="2026-09-10 12:00")
+        )
+    )
+
+    stats = run(
+        store.sync_from_apple_calendar(
+            "u1",
+            [
+                {
+                    "uid": "keep",
+                    "summary": "事件",
+                    "start": "2026-09-10T09:00:00",
+                    "all_day": False,
+                }
+            ],
+            allow_delete=True,
+            now=now,
+        )
+    )
+    assert stats["deleted"] == 1
+    assert {item.title for item in run(store.list_items("u1"))} == {
+        "远期",
+        "自己记的",
+        "事件",
+    }
+
+
 def test_migrate_user_moves_items_and_drops_old_key(tmp_path):
     store = make_store(tmp_path)
     store.logger = logging.getLogger("test")
