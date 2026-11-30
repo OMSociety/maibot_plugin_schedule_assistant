@@ -5,7 +5,7 @@
 **贴心日程管家** —— 早安播报 · 日程智能提醒 · 习惯提醒 · Apple 日历同步 · Notion 待办
 
 [![Version](https://img.shields.io/github/v/tag/OMSociety/maibot_plugin_schedule_assistant?label=version&color=blue)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/releases)
-[![MaiBot](https://img.shields.io/badge/MaiBot-%E2%89%A51.4.5-green.svg)](https://github.com/Mai-with-u/MaiBot)
+[![MaiBot](https://img.shields.io/badge/MaiBot-%E2%89%A51.4.9-green.svg)](https://github.com/Mai-with-u/MaiBot)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange.svg)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/OMSociety/maibot_plugin_schedule_assistant)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/stargazers)
 [![Issues](https://img.shields.io/github/issues/OMSociety/maibot_plugin_schedule_assistant)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/issues)

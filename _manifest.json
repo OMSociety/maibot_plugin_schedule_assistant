@@ -16,7 +16,7 @@
     "issues": "https://github.com/OMSociety/maibot_plugin_schedule_assistant/issues"
   },
   "host_application": {
-    "min_version": "1.4.5",
+    "min_version": "1.4.9",
     "max_version": "1.4.99"
   },
   "sdk": {
