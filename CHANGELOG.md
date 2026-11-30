@@ -10,6 +10,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.1] - 2026-11-30
+
+### 修复
+
+- 状态属性的结构说明只列选项名；写入时若给的是状态分组名，提示会指出它是分组而不是选项
+- 插件不再创建标准库日志记录器，日志统一由宿主注入
+
+### Fixed
+
+- Status properties list option names only in the schema summary; writing a status group name now says it is a group, not an option
+- The plugin no longer creates standard-library loggers; logging goes through the host logger
 ## [2.3.0] - 2026-11-30
 
 ### 更新说明
