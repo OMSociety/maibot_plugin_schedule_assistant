@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import time
 from datetime import datetime, timedelta, tzinfo
 from typing import Any
@@ -90,7 +89,7 @@ class NotionClient:
         *,
         ignored_statuses: list[str] | None = None,
         due_horizon_days: int = 7,
-        logger: logging.Logger | None = None,
+        logger: Any = None,
         session: Any = None,
         sleep: Any = None,
         clock: Any = None,
@@ -106,7 +105,7 @@ class NotionClient:
             str(item).strip() for item in (ignored_statuses or []) if str(item).strip()
         ]
         self._horizon = max(0, int(due_horizon_days))
-        self._logger = logger or logging.getLogger(__name__)
+        self._logger = logger
         self._session = session
         self._sleep = sleep or asyncio.sleep
         self._clock = clock or time.monotonic
@@ -145,6 +144,8 @@ class NotionClient:
         self._pending = None
 
     def _warn(self, template: str, *args: Any) -> None:
+        if self._logger is None:
+            return
         try:
             self._logger.warning(template, *args)
         except Exception:  # noqa: BLE001 - 日志失败不影响业务

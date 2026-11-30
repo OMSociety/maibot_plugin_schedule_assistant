@@ -124,7 +124,7 @@ def test_webcal_404_is_an_issue_not_an_empty_calendar() -> None:
             return b""
 
     class Session:
-        def get(self, url, headers=None):
+        def get(self, url, headers=None, allow_redirects=True):
             return Response()
 
         async def close(self):
@@ -164,7 +164,7 @@ def test_webcal_reads_events_from_a_valid_feed() -> None:
             return False
 
     class Session:
-        def get(self, url, headers=None):
+        def get(self, url, headers=None, allow_redirects=True):
             return Response()
 
         async def close(self):

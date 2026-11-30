@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import logging
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -164,7 +163,6 @@ def build(routes, *, databases=None, clock=None, **kwargs):
         api_key="ntn_test",
         databases=databases if databases is not None else [("事务", DB_ID)],
         timezone=TZ,
-        logger=logging.getLogger("schedule_assistant.tests"),
         session=session,
         sleep=clock.sleep,
         clock=clock,

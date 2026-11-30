@@ -198,6 +198,7 @@ class CalDAVClient:
                     data=body.encode("utf-8") if body is not None else None,
                     headers=merged,
                     timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                    allow_redirects=False,
                 ) as response:
                     text = await response.text()
                     if response.status in allow:

@@ -216,6 +216,7 @@ class AppleCalendar:
             async with session.get(
                 http_url,
                 headers={"User-Agent": "astrbot-plugin-schedule-assistant"},
+                allow_redirects=False,
             ) as response:
                 if response.status != 200:
                     return [], f"HTTP {response.status}"
