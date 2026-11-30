@@ -152,7 +152,7 @@ def test_create_schedule_writes_apple_event_and_sets_uid():
     assert apple.calls[0][0] == "create"
 
 
-def test_update_schedule_calls_apple_update_event():
+def test_update_schedule_rewrites_the_apple_event():
     item = ScheduleItem.create(title="旧标题", time="2026-09-11 09:00")
     item.apple_uid = "apple-1"
     store = FakeStore()
