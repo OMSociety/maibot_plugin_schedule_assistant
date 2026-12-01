@@ -42,7 +42,7 @@ def test_time_label_forms():
 
 
 def test_ahead_label():
-    assert ahead_label(0) == "马上开始"
+    assert ahead_label(0) == "即将开始"
     assert ahead_label(10) == "10 分钟后开始"
     assert ahead_label(60) == "1 小时后开始"
     assert ahead_label(90) == "1 小时 30 分钟后开始"

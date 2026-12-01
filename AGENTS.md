@@ -9,7 +9,7 @@ Python 3.10+；宿主 MaiBot 1.4.9–1.4.99，SDK 2.23.x。与 AstrBot 同构插
 
 ## 目录职责
 
-- `plugin.py`：配置模型（五个配置节 + 基础设置）、生命周期、定时任务注册、十个 `@Tool` 的声明与转发。业务逻辑不在本文件。
+- `plugin.py`：配置模型（五个配置节 + 基础设置）、生命周期、定时任务注册、九个 `@Tool` 的声明与转发。业务逻辑不在本文件。
 - `engine.py`：APScheduler 薄层，只负责把 handler 挂到触发器上。
 - `reminders/morning.py`：早安数据组装；`reminders/schedule.py`：日程提醒文本。
 - `notices.py`：推送文本组装；`prompts.py`：五类内置提示词与 `render()`。

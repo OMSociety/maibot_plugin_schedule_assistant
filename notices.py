@@ -63,7 +63,7 @@ def time_label(
 
 def ahead_label(minutes: int) -> str:
     if minutes <= 0:
-        return "马上开始"
+        return "即将开始"
     if minutes < 60:
         return f"{minutes} 分钟后开始"
     hours, rest = divmod(minutes, 60)

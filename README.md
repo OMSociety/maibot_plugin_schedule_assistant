@@ -10,25 +10,11 @@
 [![Stars](https://img.shields.io/github/stars/OMSociety/maibot_plugin_schedule_assistant)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/stargazers)
 [![Issues](https://img.shields.io/github/issues/OMSociety/maibot_plugin_schedule_assistant)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/issues)
 
-[核心特性](#核心特性) • [功能概览](#功能概览) • [快速开始](#快速开始) • [配置项说明](#配置项说明) • [LLM 可调用工具](#llm-可调用工具) • [常见问题](#常见问题) • [更新日志](CHANGELOG.md)
+[功能概览](#功能概览) • [快速开始](#快速开始) • [配置项说明](#配置项说明) • [LLM 可调用工具](#llm-可调用工具) • [更新日志](CHANGELOG.md)
 
 </div>
 
-> 本项目由 AI 编写 · 由 AstrBot 插件 [OMSociety/astrbot_plugin_schedule_assistant](https://github.com/OMSociety/astrbot_plugin_schedule_assistant) 迁移而来
-
----
-
-## 核心特性
-
-| 特性 | 说明 |
-|------|------|
-| **早安播报** | 每天固定时间把天气 / 今日日程 / Notion 待办交给 Maisaka，由它自然地说一段早安 |
-| **日程智能提醒** | 日程临近时把提醒意图交给 Maisaka，由它在会话里拟人化开口，覆盖本地日程与 Apple 日历事件 |
-| **习惯提醒** | 洗澡 / 睡觉 / 喝水，同样由 Maisaka 基于人格决定怎么说 |
-| **日程管理** | LLM 自然语言创建 / 删除 / 查询 / 修改日程（支持时间区间「9点到11点」与全天日程） |
-| **Apple 日历同步** | iCloud CalDAV 双向同步（读取 / 写入 / 删除事件），读写统一使用配置的时区 |
-| **Notion 待办** | 待办同步进早安数据，失败与空列表分别呈现；直连 Notion 官方 API |
-| **Notion 数据库工具** | LLM 按自然语言查看库结构、按条件查询、列出最近待办、新建页面、修改属性与归档，覆盖全部可写属性类型 |
+> 由 AstrBot 插件 [OMSociety/astrbot_plugin_schedule_assistant](https://github.com/OMSociety/astrbot_plugin_schedule_assistant) 迁移而来
 
 ---
 
@@ -46,7 +32,9 @@
 
 ### 日程提醒
 
-日程临近时（提前 `schedule_reminder_minutes` 分钟）扫描到期条目，把标题、时间、剩余时间与备注交给 Maisaka；同一轮多个到期日程合并为一次请求。触发成功后写入防重标记，不会同一日程重复轰炸。
+日程临近时（提前 `schedule_reminder_minutes` 分钟）扫描到期条目，把标题、时间、剩余时间与备注交给 Maisaka；同一轮多个到期日程合并为一次请求。触发成功后写入防重标记，不会同一日程重复轰炸。把 `schedule_reminder_minutes` 设为 `0` 即到点提醒：从开始时刻起，一个扫描间隔内扫到就发，文案统一说「即将开始」；全天日程不提醒。
+
+本地日程与 Apple 日历事件都在提醒范围内；Apple 事件还需开启 `enable_apple_calendar_sync` 并配好日历。每轮扫描前先同步一次 Apple 日历，手机上新增或改期的事件也能赶上提醒。
 
 ### 习惯提醒
 
@@ -58,7 +46,7 @@
 
 ### Notion 待办与数据库工具
 
-早安播报逐库取未完成条目，默认跳过「已完成」「已搁置」，只保留截止日落在今后 N 天内或未填截止日的条目，按截止日升序取前 N 条；状态、标题、日期三类属性按属性类型与常见命名自动定位，不要求固定的属性名。
+早安播报逐库取未完成条目，默认跳过「已完成」「已搁置」，只保留截止日落在今后 N 天内或未填截止日的条目，按截止日升序取前 N 条；状态、标题、日期三类属性按属性类型与常见命名自动定位，不要求固定的属性名。拉取失败与确无待办分开呈现（分别为「获取失败」与「暂无」）；未配置 Notion 时播报里不出现待办部分。
 
 五个数据库工具让 bot 能看库结构、按条件查询、列出最近待办、新建页面、修改属性与归档页面。写入覆盖文本、数字、单选、多选、状态、日期、勾选、链接、邮箱、电话、人员、文件与关联；公式、汇总、创建时间等由 Notion 维护的只读属性会被拒绝并说明原因。
 
@@ -73,15 +61,15 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
 ### 第二步：配置
 
 1. **基础设置**：填写 `user_ids`（接收提醒的用户列表）与时区
-2. **日程提醒**：开启 `enable_schedule_reminder`，设提前量
+2. **日程提醒**：开启 `enable_schedule_reminder`，设提前量（填 `0` 即到点提醒）
 3. **习惯提醒**：默认开启，可调时间
 4. **（可选）外部服务**：心知天气 Key、Notion 个人访问令牌与数据库列表、Apple 日历
 
-> **`user_ids` 填什么**：每项填 `platform:裸ID`，和全局 `operator`/`permission` 同一种格式（如 `qq:123456`）。`qq`=NapCat（QQ 协议）；接其它适配器填它上报的平台名。自包含、可混平台。
+> **`user_ids` 填什么**：每项填 `platform:裸ID`，和全局 `operator`/`permission` 同一种格式（如 `qq:123456`）。`qq`=NapCat（QQ 协议）；接其它适配器填它上报的平台名。自包含、可混平台。推送按这里的账号查私聊流，因此每个收提醒的账号都要先私聊过 bot，群聊不接收主动推送。
 
 > **时区**：`timezone` 填 IANA 时区名（如 `Asia/Shanghai`）。日程时间、调度、Apple 日历读写都按它解释；填了非法值会告警并回退 `Asia/Shanghai`。
 
-> **配置 Notion**：在 [notion.so/developers](https://www.notion.so/developers) 新建个人访问令牌，功能勾选 **Notion API**，复制令牌（以 `ntn_` 开头）填进 `notion_token`，再在 `notion_databases` 里逐行写要读写的库（`名称:库ID`，名称可省略，库 ID 是数据库链接里那段 32 位十六进制字符）。开发者工具是空页时先在 **设置 → 开发者** 启用开发者功能。
+> **配置 Notion**：在 [notion.so/developers](https://www.notion.so/developers) 新建个人访问令牌，功能勾选 **Notion API**，复制令牌（以 `ntn_` 开头）填进 `notion_token`，再在 `notion_databases` 里逐行写要读写的库（`名称:库ID`，名称可省略，库 ID 是数据库链接里那段 32 位十六进制字符）。工具与早安待办都依赖令牌与这份库列表；接口返回 403 表示令牌看不到该库，把库连接给这个集成后再试。开发者工具是空页时先在 **设置 → 开发者** 启用开发者功能。
 
 ### 第三步：使用
 
@@ -105,8 +93,8 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
 | 配置项 | 类型 | 默认值 | 说明 |
 |:------|:-----|:-------|:-----|
 | `enable_schedule_reminder` | bool | `false` | 开启日程与 Apple 日历事件的提前提醒 |
-| `schedule_reminder_minutes` | int | `10` | 提前提醒分钟数 |
-| `schedule_reminder_check_interval` | int | `5` | 扫描间隔（分钟，最小 2，建议不大于提前提醒分钟数） |
+| `schedule_reminder_minutes` | int | `10` | 日程开始前多少分钟提醒，`0` 表示到点提醒；全天日程不提醒 |
+| `schedule_reminder_check_interval` | int | `5` | 扫描间隔（分钟，最小 2；也是提醒最多迟到多久，到点提醒时开始后这段时间内仍会补提醒） |
 
 ### 习惯提醒
 
@@ -132,6 +120,8 @@ MaiBot WebUI → 插件市场 → 搜索 `schedule_assistant`
 | `webcal_urls` | list | `[]` | WebCal 共享链接 |
 
 同步只读窗口内的时段（前 1 天到后 7 天），每轮每个日历一次请求；周期事件按规则展开成一次次发生；日历里已经过去的事件在同步时清掉，本地只留窗口内的与未来未过期的；订阅源只读，本地改动不回写订阅地址。事件的来源日历会被记住，改期与删除回到原日历。
+
+> **提示**：两种接法任选：填 `apple_username` + `apple_app_password`（iCloud CalDAV，可读、可写、可删；App 专用密码在 [appleid.apple.com](https://appleid.apple.com) → 安全性 → App 专用密码 生成），或只填 `webcal_urls` 订阅公开日历（只读）。
 
 ### 外部服务
 
@@ -172,6 +162,10 @@ Notion 相关请求全部直连 `https://api.notion.com/v1`，请求头带 `Noti
 - 插件只读写 `notion_databases` 里列出的库；
 - 参数错误以中文提示返回给模型，密钥与环境细节不会出现在回复里；
 - 停用 Notion 功能把 `notion_token` 清空即可，令牌本身可在 Notion 的令牌列表里撤销。
+
+### 数据存储位置
+
+日程与提醒进度保存在本地 JSON：MaiBot 插件数据目录 `data/plugins/omsociety.schedule-assistant/schedule_data.json`。备份与迁移拷贝这个文件即可。
 
 ## LLM 可调用工具
 
@@ -221,29 +215,6 @@ Notion 相关请求全部直连 `https://api.notion.com/v1`，请求头带 `Noti
 ```
 
 ---
-
-## 常见问题
-
-**Q：提醒没收到？**
-A：主动推送通过 `user_ids`（`platform:裸ID`）定位你的**私聊流**（插件用 `get_stream_by_user_id` 取到聊天流再交给 Maisaka）。请确认：
-- `user_ids` 填 `platform:裸ID`（如 `qq:123456`，`qq`=NapCat）；
-- 你**必须先私聊过 bot**（才有聊天流）；
-- 群聊主动推送暂不支持。
-
-**Q：为什么到点没有收到提醒？**
-A：所有推送都交给 Maisaka 决定是否开口（`proactive.trigger`），它会结合人格与语境选择不打扰，插件不补发、不拦截。这是 2.0 的设计取舍；需要「一定送达」的提醒暂时无法由本插件保证。
-
-**Q：Apple 日历的日程也能提前提醒吗？**
-A：能，需要同时满足：① `enable_schedule_reminder` 开启并设好提前量；② `enable_apple_calendar_sync` 开启并配好 Apple ID / App 专用密码或 WebCal 地址。每轮提醒扫描前会触发一次同步；同步只增量合并，**不会删除同步窗口（前 1 天到后 7 天）之外的本地日程**，手机上新加或改期的事件也能赶上提前提醒。
-
-**Q：Apple 日历怎么配？**
-A：两种方式任选：Apple ID + **App 专用密码**（appleid.apple.com → 安全性 → App 专用密码），填 `apple_username / apple_app_password`；或只填 `webcal_urls` 订阅公开日历。读写时区由 `timezone` 决定。
-
-**Q：Notion 相关功能没反应？**
-A：先确认两件事：① `notion_token` 已填；② `notion_databases` 至少有一行。工具注册与早安播报都依赖这两项。若工具返回 403，说明令牌身份看不到该库：确认令牌建在这个工作区、库没被移走，且工作区没有关闭 API 访问。
-
-**Q：数据存在哪？**
-A：MaiBot 插件数据目录 `data/plugins/omsociety.schedule-assistant/schedule_data.json`。
 
 ## 支持与致谢
 

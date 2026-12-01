@@ -15,8 +15,13 @@ async def collect_due_schedule_items(
     user_id: str,
     minutes_before: int = 10,
     now: datetime | None = None,
+    window_minutes: int = 5,
 ) -> list[dict]:
-    """挑出「开始前 minutes_before 分钟内」且未提醒过的日程。"""
+    """挑出到期且未提醒过的日程。
+
+    minutes_before 大于 0 时取「开始前 minutes_before 分钟内」；为 0 时是到点提醒，
+    从开始时刻起在 window_minutes 这个扫描窗口内仍会命中一次。
+    """
     moment = now or datetime.now()
     if moment.tzinfo is not None:
         # 日程时间在存储里是配置时区的朴素本地时间，比较前把 now 归一到同一口径。
@@ -32,7 +37,11 @@ async def collect_due_schedule_items(
         if start is None:
             continue
         minutes_until = (start - moment).total_seconds() / 60
-        if minutes_until <= 0 or minutes_until > minutes_before:
+        if minutes_before > 0:
+            reached = 0 < minutes_until <= minutes_before
+        else:
+            reached = -window_minutes <= minutes_until <= 0
+        if not reached:
             continue
         end = notices.parse_item_time(item.end_time, tz) if item.end_time else None
         due.append(
@@ -73,7 +82,7 @@ def build_intent(items: list[dict]) -> str:
         timing = (
             f"{label} 开始（约 {minutes} 分钟后）"
             if minutes > 0
-            else f"{label} 马上开始"
+            else f"{label} 即将开始"
         )
         line = f"- 「{title}」{timing}"
         context = (item.get("context") or "").strip()

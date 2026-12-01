@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from schedule_assistant.apple_calendar import AppleCalendar
@@ -143,9 +144,10 @@ def test_webcal_404_is_an_issue_not_an_empty_calendar() -> None:
 
 
 def test_webcal_reads_events_from_a_valid_feed() -> None:
+    day = (datetime.now(TZ) + timedelta(days=1)).strftime("%Y%m%d")
     feed = (
         "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:holiday-1\r\n"
-        "SUMMARY:国庆节\r\nDTSTART;VALUE=DATE:20261201\r\n"
+        f"SUMMARY:国庆节\r\nDTSTART;VALUE=DATE:{day}\r\n"
         "END:VEVENT\r\nEND:VCALENDAR\r\n"
     ).encode()
 

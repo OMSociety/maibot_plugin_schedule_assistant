@@ -180,17 +180,20 @@ class ScheduleReminderSettingsConfig(PluginConfigBase):
     )
     schedule_reminder_minutes: int = Field(
         default=10,
-        description="日程提前提醒分钟数",
+        description="日程开始前多少分钟提醒，0 表示到点提醒；全天日程不提醒",
         json_schema_extra={
             "label": "提前提醒（分钟）",
+            "hint": "日程开始前多少分钟触发提醒，0 表示到点提醒；全天日程不提醒",
             "i18n": {
                 "en-US": {
                     "label": "Remind Ahead (minutes)",
-                    "hint": "Minutes before the schedule to send the reminder",
+                    "hint": "How many minutes before the start the reminder fires, "
+                    "0 for at-start; all-day items are not reminded",
                 },
                 "ja-JP": {
                     "label": "事前リマインド（分）",
-                    "hint": "スケジュールの何分前にリマインドするか",
+                    "hint": "予定開始の何分前に通知するか（0 なら開始時刻ちょうど）；"
+                    "終日の予定は通知しません",
                 },
             },
         },
@@ -200,15 +203,17 @@ class ScheduleReminderSettingsConfig(PluginConfigBase):
         description="日程提醒扫描间隔（分钟），最小 2",
         json_schema_extra={
             "label": "扫描间隔（分钟）",
-            "hint": "最小 2，建议不大于提前提醒分钟数",
+            "hint": "最小 2；它还决定提醒最多迟到多久，到点提醒时开始后这段时间内仍会补提醒",
             "i18n": {
                 "en-US": {
                     "label": "Scan Interval (minutes)",
-                    "hint": "Minimum: 2; keep it no greater than the remind-ahead minutes",
+                    "hint": "Minimum: 2; it also bounds how late a reminder can arrive, "
+                    "and in at-start mode how long after the start one is still sent",
                 },
                 "ja-JP": {
                     "label": "スキャン間隔（分）",
-                    "hint": "最小 2、事前リマインド分数以下を推奨",
+                    "hint": "最小 2；リマインドの遅れの上限でもあり、"
+                    "開始時刻ちょうどの場合は開始後この時間内なら通知します",
                 },
             },
         },
@@ -1228,13 +1233,13 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
             await self._ensure_services()
             await self._apple_sync()
             now = datetime.now(self._timezone)
-            minutes = max(
-                1, int(self.config.schedule_reminder.schedule_reminder_minutes or 10)
-            )
+            settings = self.config.schedule_reminder
+            minutes = max(0, settings.schedule_reminder_minutes)
+            window = max(2, int(settings.schedule_reminder_check_interval or 5))
             for target in self._targets():
                 try:
                     due = await collect_due_schedule_items(
-                        self.store, target, minutes, now
+                        self.store, target, minutes, now, window
                     )
                 except Exception as exc:
                     self.ctx.logger.warning(
@@ -1300,40 +1305,36 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "create_schedule",
-        description="创建新日程。用户要添加日程安排时调用。",
-        brief_description="创建日程",
-        detailed_description=(
-            "参数说明：\n"
-            "- title：string，必填。日程标题/内容。\n"
-            "- start：string，必填。ISO 8601 本地时间，如 2026-11-16T09:00；"
-            "全天日程只填日期 2026-11-16，并把 all_day 设为 true。\n"
-            "- end：string，可选。结束时间，格式同 start；全天日程忽略。\n"
-            "- all_day：boolean，可选，默认 false。全天日程置 true。\n"
-            "- description：string，可选。备注描述。"
-        ),
+        description="创建日程。用户要添加日程安排时调用。",
         parameters=[
             ToolParameterInfo(
                 name="title",
                 param_type=ToolParamType.STRING,
-                description="日程标题/内容，如「开会」「组会」",
+                description="日程标题/内容，如「开会」「组会」「读书会」等",
                 required=True,
             ),
             ToolParameterInfo(
                 name="start",
                 param_type=ToolParamType.STRING,
-                description="ISO 8601 开始时间，如 2026-11-16T09:00；全天只填日期 2026-11-16",
+                description=(
+                    "开始时间，ISO 8601 格式，如「2026-09-10 14:30」；"
+                    "全天日程给日期「2026-09-10」，并把 all_day 设为 true"
+                ),
                 required=True,
             ),
             ToolParameterInfo(
                 name="end",
                 param_type=ToolParamType.STRING,
-                description="可选的结束时间，格式同 start",
+                description=(
+                    "结束时间，ISO 8601 格式，如「2026-09-10 16:00」；"
+                    "不填则为单时间点；全天日程忽略"
+                ),
                 required=False,
             ),
             ToolParameterInfo(
                 name="all_day",
                 param_type=ToolParamType.BOOLEAN,
-                description="是否为全天日程，默认 false",
+                description="是否全天日程",
                 required=False,
             ),
             ToolParameterInfo(
@@ -1358,18 +1359,15 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "delete_schedule",
-        description="删除日程。用户要取消或删除日程时调用。",
-        brief_description="删除日程",
-        detailed_description=(
-            "参数说明：\n"
-            "- schedule_id：string，可选。日程ID（精确匹配）。\n"
-            "- title_keyword：string，可选。日程标题关键词（模糊匹配）。"
+        description=(
+            "删除日程。用户要取消或删除日程时调用。"
+            "给日程 ID 精确删除，或给标题关键词按模糊匹配删除。"
         ),
         parameters=[
             ToolParameterInfo(
                 name="schedule_id",
                 param_type=ToolParamType.STRING,
-                description="日程ID（精确匹配）",
+                description="日程 ID（精确匹配）",
                 required=False,
             ),
             ToolParameterInfo(
@@ -1391,14 +1389,15 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "list_schedules",
-        description="查看日程列表。用户要查看自己有哪些日程安排时调用。",
-        brief_description="查看日程",
-        detailed_description="参数说明：\n- days：integer，可选。查看未来几天的日程，缺省 7 天。",
+        description=(
+            "查看日程列表。用户要查看自己有哪些日程安排时调用。"
+            "按开始时间升序返回，可指定看未来几天。"
+        ),
         parameters=[
             ToolParameterInfo(
                 name="days",
                 param_type=ToolParamType.INTEGER,
-                description="查看未来几天的日程，缺省 7 天",
+                description="查看最近几天的日程，默认 7 天",
                 required=False,
             ),
         ],
@@ -1409,22 +1408,14 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "update_schedule",
-        description="修改日程。用户要修改日程的时间或标题时调用。",
-        brief_description="修改日程",
-        detailed_description=(
-            "参数说明：\n"
-            "- schedule_id：string，必填。日程ID。\n"
-            "- title：string，可选。新标题。\n"
-            "- start：string，可选。新的 ISO 8601 开始时间，如 2026-11-16T09:00；"
-            "全天日程只填日期 2026-11-16，并把 all_day 设为 true。\n"
-            "- end：string，可选。新的结束时间，格式同 start；需与 start 一起给。\n"
-            "- all_day：boolean，可选。改全天日程时置 true，需与 start 一起给。"
+        description=(
+            "修改日程。用户要修改日程的时间或标题时调用。只给要改的字段，其余保持不变。"
         ),
         parameters=[
             ToolParameterInfo(
                 name="schedule_id",
                 param_type=ToolParamType.STRING,
-                description="日程ID",
+                description="日程 ID（精确匹配）",
                 required=True,
             ),
             ToolParameterInfo(
@@ -1436,19 +1427,22 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
             ToolParameterInfo(
                 name="start",
                 param_type=ToolParamType.STRING,
-                description="新的 ISO 8601 开始时间，如 2026-11-16T09:00",
+                description=(
+                    "新开始时间，ISO 8601 格式，如「2026-09-10 14:30」；"
+                    "全天日程给日期「2026-09-10」，并把 all_day 设为 true"
+                ),
                 required=False,
             ),
             ToolParameterInfo(
                 name="end",
                 param_type=ToolParamType.STRING,
-                description="新的结束时间，格式同 start，需与 start 一起给",
+                description="新结束时间，ISO 8601 格式，需与 start 一起给",
                 required=False,
             ),
             ToolParameterInfo(
                 name="all_day",
                 param_type=ToolParamType.BOOLEAN,
-                description="全天日程置 true，需与 start 一起给",
+                description="是否改为全天日程，需与 start 一起给",
                 required=False,
             ),
         ],
@@ -1469,14 +1463,9 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "notion_list_databases",
-        description="列出已配置的 Notion 数据库及其属性结构。",
-        brief_description="查看 Notion 数据库",
-        detailed_description=(
-            "新建或修改页面前先调用，确认属性名与可选项。"
-            "仅在插件配置的 user_ids 会话中可用。\n"
-            "- with_schema：boolean，可选，默认 false。是否显示属性结构"
-            "（属性名、类型、可选项）。\n"
-            "- query：string，可选。给了就在工作区里搜索数据库，"
+        description=(
+            "列出已配置的 Notion 数据库及其属性结构；新建或修改页面前先调用它，"
+            "确认属性名与可选项；给了 query 就改为在工作区里搜索数据库，"
             "返回的 id 可直接用于其他工具。"
         ),
         parameters=[
@@ -1505,22 +1494,17 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "notion_query_database",
-        description="查询 Notion 数据库里的页面，支持过滤与排序。",
-        brief_description="查询 Notion 数据库",
-        detailed_description=(
-            "database 填库名或库 ID，省略则用第一个已配置的库。"
-            "仅在插件配置的 user_ids 会话中可用。\n"
-            "- database：string，可选。库名或库 ID。\n"
-            '- filter：object，可选。形如 {"property": "进度", "equals": "未开始"}，'
-            '多条件用 {"and": [{...}, {...}]} 或 {"or": [...]}；也可传 JSON 字符串。'
-            "操作符按属性类型：文本 equals/does_not_equal/contains/does_not_contain/"
-            "starts_with/ends_with，数字 greater_than/greater_than_or_equal_to/less_than/"
-            "less_than_or_equal_to，日期 equals/before/after/on_or_before/on_or_after，"
-            "选项 equals/does_not_equal，多选 contains/does_not_contain，勾选 equals，"
-            "通用 is_empty/is_not_empty。\n"
-            "- sorts：object，可选。形如 "
-            '[{"property": "截止日", "direction": "ascending"}]；也可传 JSON 字符串。\n'
-            "- limit：integer，可选。最多返回多少条，默认 20，上限 100。"
+        description=(
+            "查询 Notion 数据库里的页面，支持过滤与排序；database 填库名或库 ID，"
+            "省略则用第一个已配置的库；filter 形如 "
+            '{"property": "进度", "equals": "未开始"}，多条件用 '
+            '{"and": [{...}, {...}]} 或 {"or": [...]}；操作符按属性类型：文本 '
+            "equals/does_not_equal/contains/does_not_contain/starts_with/ends_with，"
+            "数字 greater_than/greater_than_or_equal_to/less_than/less_than_or_equal_to，"
+            "日期 equals/before/after/on_or_before/on_or_after，选项 "
+            "equals/does_not_equal，多选 contains/does_not_contain，勾选 equals，"
+            "通用 is_empty/is_not_empty；sorts 形如 "
+            '[{"property": "截止日", "direction": "ascending"}]。'
         ),
         parameters=[
             ToolParameterInfo(
@@ -1564,16 +1548,11 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "notion_recent_todos",
-        description="列出最近的 Notion 待办。",
-        brief_description="查看最近 Notion 待办",
-        detailed_description=(
-            "默认合并全部已配置的库、跳过已完成与已搁置、按截止日升序，"
-            "并附状态与页面 id。"
-            "仅在插件配置的 user_ids 会话中可用。\n"
-            "- database：string，可选。库名或库 ID，省略则合并全部已配置的库。\n"
-            "- limit：integer，可选。最多返回多少条，默认 10，上限 50。\n"
-            "- include_completed：boolean，可选。为 true 时不再按状态过滤，"
-            "改为按最近修改倒序列出，用于找回刚被改过状态（含误标为已完成）的那条。"
+        description=(
+            "列出最近的 Notion 待办，默认合并全部已配置的库、跳过已完成与已搁置、"
+            "按截止日升序并附状态与页面 id；database 填库名或库 ID 可只看一个库；"
+            "include_completed 为 true 时不再按状态过滤，改为按最近修改倒序列出，"
+            "用于找回刚被改过状态（含误标为已完成）的那条。"
         ),
         parameters=[
             ToolParameterInfo(
@@ -1608,18 +1587,15 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "notion_create_page",
-        description="在 Notion 数据库里新建一页，如添加一条待办。",
-        brief_description="新建 Notion 页面",
-        detailed_description=(
-            "database 填库名或库 ID；properties 是属性名到值的对象，标题属性必填。"
-            "仅在插件配置的 user_ids 会话中可用。\n"
-            "- database：string，可选。库名或库 ID。\n"
-            "- properties：object，必填。形如 "
+        description=(
+            "在 Notion 数据库里新建一页，如添加一条待办；database 填库名或库 ID；"
+            "properties 是属性名到值的对象，标题属性必填，形如 "
             '{"内容": "写开题报告", "截止日": "2026-03-11", "优先级": "高"}；'
-            "也可传 JSON 字符串。值写法：文本给字符串，数字给数字，"
-            "单选与状态给选项名，多选给「作业、论文」这样的字符串或数组，"
-            "日期给 2026-03-11、2026-03-11 09:00 或 2026-03-11 ~ 2026-03-15，"
-            "勾选给 true 或 false；公式、汇总、创建时间等只读属性不能写。"
+            "值写法：文本给字符串，数字给数字，单选与状态给选项名，"
+            "多选给「作业、论文」这样的字符串或数组，日期给 2026-03-11、"
+            "2026-03-11 09:00 或 2026-03-11 ~ 2026-03-15，勾选给 true 或 false；"
+            "公式、汇总、创建时间等只读属性不能写；属性名不确定时先调用 "
+            "notion_list_databases(with_schema=true)。"
         ),
         parameters=[
             ToolParameterInfo(
@@ -1648,16 +1624,11 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
 
     @Tool(
         "notion_update_page",
-        description="修改 Notion 页面的属性，或归档与恢复页面。",
-        brief_description="修改 Notion 页面",
-        detailed_description=(
-            "page_id 用 notion_query_database 查到；properties 只给要改的属性。"
-            "仅在插件配置的 user_ids 会话中可用。\n"
-            "- page_id：string，必填。页面 ID。\n"
-            "- properties：object，可选。写法同 notion_create_page，"
-            "日期设为 null 表示清空；也可传 JSON 字符串。\n"
-            "- archive：boolean，可选。true 归档（移入回收站），false 恢复，"
-            "不给则不动归档状态。"
+        description=(
+            "修改 Notion 页面的属性，或归档与恢复页面；page_id 用 "
+            "notion_query_database 查到；properties 写法同 notion_create_page，"
+            "只给要改的属性，日期设为 null 表示清空；archive 为 true 归档（移入回收站）、"
+            "false 恢复、不给则不动归档状态。"
         ),
         parameters=[
             ToolParameterInfo(

@@ -10,6 +10,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-02
+
+### 修复
+
+- 九个工具的描述只写在模型可见的字段里，参数说明并入参数表；此前写在宿主不读取字段里的说明与「仅在插件配置的 user_ids 会话中可用」到不了模型，Notion 工具的描述现在完整交代参数、过滤写法与只读属性限制
+- 日程提醒的提前量可以填 `0`：从开始时刻起一个扫描间隔内扫到就发，文案统一为「即将开始」，不再报剩余分钟数
+- 扫描间隔的说明改为它实际的两种作用：提前提醒时决定提醒最多迟到多久，到点提醒时决定开始后多久还补发
+
+### Fixed
+
+- All nine tool descriptions now live only in the field the model reads, with parameter notes folded into the parameter table; the notes and the "only in the user_ids sessions configured by the plugin" line that were written to fields the host does not read never reached the model. The Notion tools now spell out their parameters, filter syntax and read-only property limits in full
+- The schedule reminder advance can be `0`: a reminder fires on the first scan within one scan interval after the start, and always reads "即将开始" instead of a remaining-minutes count
+- The scan interval note now states both of its real effects: how late an advance reminder can arrive, and how long after the start an at-start reminder is still sent
+
 ## [2.3.1] - 2026-11-30
 
 ### 修复
@@ -21,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Status properties list option names only in the schema summary; writing a status group name now says it is a group, not an option
 - The plugin no longer creates standard-library loggers; logging goes through the host logger
+
 ## [2.3.0] - 2026-11-30
 
 ### 更新说明

@@ -39,10 +39,41 @@ def test_collect_due_accepts_aware_now(tmp_path):
     assert due[0]["minutes_until"] == 5
 
 
+def test_collect_due_at_start_within_scan_window(tmp_path):
+    store = make_store(tmp_path)
+    run(
+        store.add_item(
+            "qq:10001", ScheduleItem.create(title="组会", time="2026-09-10 20:05")
+        )
+    )
+    due = run(
+        collect_due_schedule_items(
+            store, "qq:10001", 0, datetime(2026, 9, 10, 20, 6, tzinfo=TZ), 5
+        )
+    )
+    assert len(due) == 1
+    assert due[0]["ahead_label"] == "即将开始"
+
+
+def test_collect_due_at_start_skips_past_window(tmp_path):
+    store = make_store(tmp_path)
+    run(
+        store.add_item(
+            "qq:10001", ScheduleItem.create(title="组会", time="2026-09-10 20:05")
+        )
+    )
+    due = run(
+        collect_due_schedule_items(
+            store, "qq:10001", 0, datetime(2026, 9, 10, 20, 20, tzinfo=TZ), 5
+        )
+    )
+    assert due == []
+
+
 def test_schedule_scan_reads_full_target(monkeypatch):
     seen: list[str] = []
 
-    async def fake_collect(store, user_id, minutes, now):
+    async def fake_collect(store, user_id, minutes, now, window):
         seen.append(user_id)
         return []
 
@@ -56,7 +87,9 @@ def test_schedule_scan_reads_full_target(monkeypatch):
     plugin._scan_lock = asyncio.Lock()
     plugin._timezone = TZ
     plugin._plugin_config_instance = SimpleNamespace(
-        schedule_reminder=SimpleNamespace(schedule_reminder_minutes=10),
+        schedule_reminder=SimpleNamespace(
+            schedule_reminder_minutes=10, schedule_reminder_check_interval=5
+        ),
         prompt_settings=SimpleNamespace(prompt_schedule=""),
     )
     plugin._ctx = SimpleNamespace(logger=SimpleNamespace(warning=lambda *a, **k: None))
