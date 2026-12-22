@@ -6,7 +6,7 @@
 
 [![Version](https://img.shields.io/github/v/tag/OMSociety/maibot_plugin_schedule_assistant?label=version&color=blue)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/releases)
 [![MaiBot](https://img.shields.io/badge/MaiBot-%E2%89%A51.4.9-green.svg)](https://github.com/Mai-with-u/MaiBot)
-[![License](https://img.shields.io/badge/license-AGPL--3.0-orange.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT--NA-orange.svg)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/OMSociety/maibot_plugin_schedule_assistant)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/stargazers)
 [![Issues](https://img.shields.io/github/issues/OMSociety/maibot_plugin_schedule_assistant)](https://github.com/OMSociety/maibot_plugin_schedule_assistant/issues)
 
@@ -216,4 +216,4 @@ Notion 相关请求全部直连 `https://api.notion.com/v1`，请求头带 `Noti
 
 ## 许可证与致谢
 
-本项目由 [OMSociety](https://github.com/OMSociety) 维护，采用 [AGPL-3.0](LICENSE) 许可。第三方内容按各自许可使用。详见[来源与致谢](NOTICE.md)。
+本项目由 [OMSociety](https://github.com/OMSociety) 维护，采用 [MIT-NA](LICENSE) 许可。第三方内容按各自许可使用。详见[来源与致谢](NOTICE.md)。

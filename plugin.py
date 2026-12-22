@@ -1,6 +1,6 @@
 """MaiBot Plugin: ScheduleAssistant — 日程提醒助手
 
-从 AstrBot 插件 astrbot_plugin_schedule_assistant 迁移（AGPL-3.0）。
+移植自 AstrBot 插件 astrbot_plugin_schedule_assistant，来源与许可见 NOTICE.md 和 LICENSE。
 
 功能分工：
 - 全部主动推送（早安、洗澡、睡觉、喝水、日程提醒）都交给 Maisaka：

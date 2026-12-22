@@ -8,7 +8,7 @@
     "name": "OMSociety",
     "url": "https://github.com/OMSociety"
   },
-  "license": "AGPL-3.0",
+  "license": "MIT-NA",
   "urls": {
     "repository": "https://github.com/OMSociety/maibot_plugin_schedule_assistant",
     "homepage": "https://github.com/OMSociety/maibot_plugin_schedule_assistant",
