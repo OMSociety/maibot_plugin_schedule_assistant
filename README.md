@@ -14,10 +14,6 @@
 
 </div>
 
-> 由 AstrBot 插件 [OMSociety/astrbot_plugin_schedule_assistant](https://github.com/OMSociety/astrbot_plugin_schedule_assistant) 迁移而来
-
----
-
 ## 功能概览
 
 ### 推送一律交给 Maisaka
@@ -214,17 +210,10 @@ Notion 相关请求全部直连 `https://api.notion.com/v1`，请求头带 `Noti
     ✅ 已在「事务」新建页面：交开题报告
 ```
 
----
-
-## 支持与致谢
+## 支持
 
 如果这个插件对你有帮助，欢迎点亮 Star，有问题和建议请提交 [Issue](https://github.com/OMSociety/maibot_plugin_schedule_assistant/issues) 或 [Pull Request](https://github.com/OMSociety/maibot_plugin_schedule_assistant/pulls)。
 
-- [MaiBot](https://github.com/Mai-with-u/MaiBot) 开源聊天机器人框架
-- [AstrBot](https://github.com/AstrBotDevs/AstrBot) 上游 AstrBot 插件框架
+## 许可证与致谢
 
-## 许可证与作者
-
-本项目采用 **AGPL-3.0** 开源协议。
-
-[@OMSociety](https://github.com/OMSociety)
+本项目由 [OMSociety](https://github.com/OMSociety) 维护，采用 [AGPL-3.0](LICENSE) 许可。第三方内容按各自许可使用。详见[来源与致谢](NOTICE.md)。
