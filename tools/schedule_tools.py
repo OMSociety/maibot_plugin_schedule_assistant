@@ -1,7 +1,7 @@
 """日程管理工具核心逻辑（MaiBot 插件版）
 
 纯逻辑函数：创建/删除/查看/修改日程。@Tool 装饰器在 plugin.py 定义，
-本模块提供实现，接收 (plugin, 参数..., message dict)。
+本模块提供实现，接收 (plugin, 参数..., 工具上下文)。
 
 时间参数一律为 ISO 8601 本地时间：``2026-11-16T09:00`` 或 ``2026-11-16T09:00:00``；
 全天日程只填日期 ``2026-11-16`` 并把 ``all_day`` 置真。过去的开始时间会被拒绝。
@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 
 from ..notices import time_label, weekday_label
 from ..schedule_store import ScheduleItem
-from ..targets import parse_user_target
+from ..targets import UNKNOWN_CALLER, tool_target
 
 FALLBACK_ERROR = "操作失败，请稍后重试"
 MAX_YEAR = 2100
@@ -30,29 +30,6 @@ def _is_feed_source(item) -> bool:
     return (item.apple_calendar_id or "").startswith(
         ("http://", "https://", "webcal://")
     )
-
-
-def _target_from_message(plugin, message: dict | None) -> str:
-    """把消息的 platform 与发送者裸 ID 拼成存储/推送用的完整目标。"""
-    if isinstance(message, dict):
-        platform = str(message.get("platform") or "").strip()
-        user_info = message.get("user_info") or {}
-        if not user_info:
-            user_info = (message.get("message_info") or {}).get("user_info") or {}
-        bare = str(user_info.get("user_id") or "").strip()
-        if bare:
-            if platform:
-                return f"{platform}:{bare}"
-            for raw in plugin.config.basic.user_ids or []:
-                candidate_platform, candidate_bare = parse_user_target(str(raw))
-                if candidate_bare == bare:
-                    return f"{candidate_platform}:{candidate_bare}"
-            return f"qq:{bare}"
-    targets = plugin.config.basic.user_ids or []
-    if targets:
-        platform, bare = parse_user_target(str(targets[0]))
-        return f"{platform}:{bare}"
-    return ""
 
 
 def _parse_start(text: str, all_day: bool, now: datetime) -> datetime:
@@ -120,11 +97,12 @@ async def create_schedule(
     end: str,
     all_day: bool,
     description: str,
-    message: dict | None,
+    context: dict | None,
 ) -> str:
-    target = _target_from_message(plugin, message)
+    target = tool_target(context)
     if not target:
-        return "无法确定目标会话，请先在配置 user_ids 中登记。"
+        return UNKNOWN_CALLER
+    await plugin._ensure_services()
     title = (title or "").strip()
     if not title:
         return "日程标题不能为空。"
@@ -171,11 +149,12 @@ async def delete_schedule(
     plugin,
     schedule_id: str,
     title_keyword: str,
-    message: dict | None,
+    context: dict | None,
 ) -> str:
-    target = _target_from_message(plugin, message)
+    target = tool_target(context)
     if not target:
-        return "无法确定目标会话，请先在配置 user_ids 中登记。"
+        return UNKNOWN_CALLER
+    await plugin._ensure_services()
     matches = _find_items(
         await plugin.store.list_items(target), schedule_id, title_keyword
     )
@@ -201,10 +180,11 @@ async def delete_schedule(
     return f"已删除日程「{item.title}」✅"
 
 
-async def list_schedules(plugin, days, message: dict | None) -> str:
-    target = _target_from_message(plugin, message)
+async def list_schedules(plugin, days, context: dict | None) -> str:
+    target = tool_target(context)
     if not target:
-        return "无法确定目标会话，请先在配置 user_ids 中登记。"
+        return UNKNOWN_CALLER
+    await plugin._ensure_services()
     try:
         span = int(str(days).strip() or 7)
     except (TypeError, ValueError):
@@ -248,11 +228,12 @@ async def update_schedule(
     start: str,
     end: str,
     all_day: bool,
-    message: dict | None,
+    context: dict | None,
 ) -> str:
-    target = _target_from_message(plugin, message)
+    target = tool_target(context)
     if not target:
-        return "无法确定目标会话，请先在配置 user_ids 中登记。"
+        return UNKNOWN_CALLER
+    await plugin._ensure_services()
     if not schedule_id:
         return "修改日程需要提供 schedule_id。"
     item = await plugin.store.get_item(target, schedule_id)

@@ -1346,7 +1346,6 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_create_schedule(self, **kwargs):
-        await self._ensure_services()
         return await create_schedule(
             self,
             kwargs.get("title", ""),
@@ -1354,7 +1353,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
             kwargs.get("end", ""),
             bool(kwargs.get("all_day")),
             kwargs.get("description", ""),
-            kwargs.get("message"),
+            kwargs,
         )
 
     @Tool(
@@ -1379,12 +1378,11 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_delete_schedule(self, **kwargs):
-        await self._ensure_services()
         return await delete_schedule(
             self,
             kwargs.get("schedule_id", ""),
             kwargs.get("title_keyword", ""),
-            kwargs.get("message"),
+            kwargs,
         )
 
     @Tool(
@@ -1403,8 +1401,7 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_list_schedules(self, **kwargs):
-        await self._ensure_services()
-        return await list_schedules(self, kwargs.get("days"), kwargs.get("message"))
+        return await list_schedules(self, kwargs.get("days"), kwargs)
 
     @Tool(
         "update_schedule",
@@ -1448,7 +1445,6 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_update_schedule(self, **kwargs):
-        await self._ensure_services()
         return await update_schedule(
             self,
             kwargs.get("schedule_id", ""),
@@ -1456,10 +1452,10 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
             kwargs.get("start", ""),
             kwargs.get("end", ""),
             bool(kwargs.get("all_day")),
-            kwargs.get("message"),
+            kwargs,
         )
 
-    # ── @Tool: Notion 数据库（4 个）──────────────────────
+    # ── @Tool: Notion 数据库（5 个）──────────────────────
 
     @Tool(
         "notion_list_databases",
@@ -1484,12 +1480,11 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_notion_list_databases(self, **kwargs):
-        await self._ensure_services()
         return await notion_list_databases(
             self,
             bool(kwargs.get("with_schema")),
             kwargs.get("query", ""),
-            kwargs.get("message"),
+            kwargs,
         )
 
     @Tool(
@@ -1536,14 +1531,13 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_notion_query_database(self, **kwargs):
-        await self._ensure_services()
         return await notion_query_database(
             self,
             kwargs.get("database", ""),
             kwargs.get("filter"),
             kwargs.get("sorts"),
             kwargs.get("limit"),
-            kwargs.get("message"),
+            kwargs,
         )
 
     @Tool(
@@ -1576,13 +1570,12 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_notion_recent_todos(self, **kwargs):
-        await self._ensure_services()
         return await notion_recent_todos(
             self,
             kwargs.get("database", ""),
             kwargs.get("limit"),
             kwargs.get("include_completed", False),
-            kwargs.get("message"),
+            kwargs,
         )
 
     @Tool(
@@ -1614,12 +1607,11 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_notion_create_page(self, **kwargs):
-        await self._ensure_services()
         return await notion_create_page(
             self,
             kwargs.get("database", ""),
             kwargs.get("properties"),
-            kwargs.get("message"),
+            kwargs,
         )
 
     @Tool(
@@ -1653,13 +1645,12 @@ class ScheduleAssistantPlugin(MaiBotPlugin):
         ],
     )
     async def handle_notion_update_page(self, **kwargs):
-        await self._ensure_services()
         return await notion_update_page(
             self,
             kwargs.get("page_id", ""),
             kwargs.get("properties"),
             kwargs.get("archive"),
-            kwargs.get("message"),
+            kwargs,
         )
 
 

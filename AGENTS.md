@@ -5,7 +5,7 @@
 ## 项目定位
 
 MaiBot 插件，提供早安播报、习惯提醒、日程提醒与 LLM 日程管理，可同步 Apple 日历与 Notion 待办，并通过 LLM 工具读写 Notion 数据库。推送全部经 Maisaka 主动发起。
-Python 3.10+；宿主 MaiBot 1.4.9–1.4.99，SDK 2.23.x。与 AstrBot 同构插件 `astrbot_plugin_schedule_assistant` 同业务、同外部客户端。
+Python 3.10+；宿主 MaiBot 与 `maibot-plugin-sdk` 的版本范围以 `_manifest.json` 中的 `host_application`、`sdk` 为准。与 AstrBot 同构插件 `astrbot_plugin_schedule_assistant` 同业务、同外部客户端。
 
 ## 目录职责
 
@@ -22,8 +22,8 @@ Python 3.10+；宿主 MaiBot 1.4.9–1.4.99，SDK 2.23.x。与 AstrBot 同构插
 ## 架构边界
 
 - 推送只经 `self._push()` → `targets.trigger_proactive`，metadata 固定 `{"source": "schedule_assistant", "kind": <kind>}`。不得直接调用宿主发送接口。
-- `@Tool` 方法只做参数取值与转发：先 `await self._ensure_services()`，再调 `tools/` 里的纯函数。纯函数签名为 `(plugin, ..., message)`，返回中文文本，异常在内部转文本而不上抛。
-- 工具只从 `message` 取当前会话（`_target_from_message`），不缓存身份；`message` 缺失时回退 `basic.user_ids[0]`，这是既有约定。
+- `@Tool` 方法只取业务参数并转发宿主上下文。`tools/` 中的函数先核验调用者，Notion 工具还要核对 `basic.user_ids` 名单，通过后再 `await plugin._ensure_services()`；拒绝时直接返回中文提示，不访问存储或客户端。
+- 九个工具统一由 `targets.tool_target` 读取宿主注入的顶层 `platform`、`user_id`，不向模型声明身份参数。缺任一项即拒绝，不从群号、消息或推送名单推断。日程只操作调用者的 `platform:裸ID` 键。
 - 定时任务只在 `_register_tasks()` 注册。任务名用 snake_case 名词（`morning_briefing`、`bath_reminder`、`sleep_reminder`、`water_reminder`、`schedule_reminder_scan`、`apple_calendar_sync`）；周期任务一律 `max_instances=1`、`coalesce=True`。
 - 持久化只经 `schedule_store.py`，键固定 `schedules_<platform:bare>`，不得新增其他键。
 - 时区只取 `basic.timezone`（`_resolve_timezone`，无法识别时回退并告警）；业务代码不硬编码时区名。

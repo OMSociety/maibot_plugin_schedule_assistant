@@ -1,7 +1,7 @@
 """Notion 数据库工具核心逻辑（MaiBot 插件版）
 
 纯逻辑函数：看库、查库、看待办、新建、修改页面。@Tool 装饰器在 plugin.py 定义，
-本模块提供实现，接收 (plugin, 参数..., message dict)。
+本模块提供实现，接收 (plugin, 参数..., 工具上下文)。
 
 五个工具共用同一套客户端与权限校验；所有失败都转成中文提示文本返回，
 不向上抛异常，避免打断对话。
@@ -11,14 +11,14 @@ import json
 
 from ..notion_client import NotionError
 from ..notion_props import NotionValueError, describe_lines, property_text
-from ..targets import parse_user_target
-from .schedule_tools import FALLBACK_ERROR, _target_from_message
+from ..targets import UNKNOWN_CALLER, parse_user_target, tool_target
+from .schedule_tools import FALLBACK_ERROR
 
 NOTION_DISABLED = (
     "Notion 未启用：请先在插件配置的「外部服务」一节填写 "
     "notion_token 与 notion_databases"
 )
-TOOL_NOT_ENABLED = "当前会话未启用日程管理，请先在插件配置的 user_ids 中加入该会话"
+TOOL_NOT_ENABLED = "当前调用者未获 Notion 工具授权，请检查插件配置中的 user_ids。"
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 20
 MAX_RECENT = 50
@@ -49,14 +49,15 @@ def _allowed_targets(plugin) -> set[str]:
     return result
 
 
-async def _guard(plugin, message) -> tuple[object | None, str]:
+async def _guard(plugin, context) -> tuple[object | None, str]:
     """返回 (客户端, 空串) 或 (None, 拒绝理由)。"""
-    target = _target_from_message(plugin, message).strip()
+    target = tool_target(context)
     if not target:
-        return None, "无法确定会话身份"
+        return None, UNKNOWN_CALLER
     rejection = _reject_unlisted_target(plugin, target)
     if rejection:
         return None, rejection
+    await plugin._ensure_services()
     client = _client_of(plugin)
     if client is None:
         return None, NOTION_DISABLED
@@ -111,10 +112,10 @@ async def list_databases(
     plugin,
     with_schema: bool = False,
     query: str = "",
-    message: dict | None = None,
+    context: dict | None = None,
 ) -> str:
     """列配置里的库（可带属性结构）；给了 query 就改搜工作区。"""
-    client, rejection = await _guard(plugin, message)
+    client, rejection = await _guard(plugin, context)
     if client is None:
         return rejection
     try:
@@ -167,10 +168,10 @@ async def query_database(
     filter=None,
     sorts=None,
     limit=None,
-    message: dict | None = None,
+    context: dict | None = None,
 ) -> str:
     """按过滤与排序条件查询页面。"""
-    client, rejection = await _guard(plugin, message)
+    client, rejection = await _guard(plugin, context)
     if client is None:
         return rejection
     try:
@@ -210,10 +211,10 @@ async def recent_todos(
     database: str = "",
     limit=None,
     include_completed=False,
-    message: dict | None = None,
+    context: dict | None = None,
 ) -> str:
     """列出最近的待办，默认跳过已完成与已搁置、按截止日升序。"""
-    client, rejection = await _guard(plugin, message)
+    client, rejection = await _guard(plugin, context)
     if client is None:
         return rejection
     try:
@@ -264,10 +265,10 @@ async def create_page(
     plugin,
     database: str = "",
     properties=None,
-    message: dict | None = None,
+    context: dict | None = None,
 ) -> str:
     """在库里新建一页。"""
-    client, rejection = await _guard(plugin, message)
+    client, rejection = await _guard(plugin, context)
     if client is None:
         return rejection
     try:
@@ -296,10 +297,10 @@ async def update_page(
     page_id: str = "",
     properties=None,
     archive=None,
-    message: dict | None = None,
+    context: dict | None = None,
 ) -> str:
     """修改页面属性，或调整归档状态。"""
-    client, rejection = await _guard(plugin, message)
+    client, rejection = await _guard(plugin, context)
     if client is None:
         return rejection
     try:

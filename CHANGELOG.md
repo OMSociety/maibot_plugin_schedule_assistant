@@ -10,6 +10,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-24
+
+### 变更
+
+- 支持范围调整为 MaiBot 1.5.0–1.5.99 和插件 SDK 2.24.0–2.24.99。
+
+### 修复
+
+- 日程工具按调用者的平台和用户 ID 读写本地日程，不再误用提醒名单中第一位用户的日程。已有数据不迁移。
+- Notion 工具按实际调用者核对 `basic.user_ids`。无法确认身份时，日程和 Notion 工具均拒绝操作。
+
+### Changed
+
+- Updated the supported versions to MaiBot 1.5.0–1.5.99 and plugin SDK 2.24.0–2.24.99.
+
+### Fixed
+
+- Schedule tools now read and write local schedules using the caller’s platform and user ID instead of falling back to the first reminder recipient. Existing data is not migrated.
+- Notion tools now check the caller against `basic.user_ids`. Both schedule and Notion tools reject requests when the caller cannot be identified.
+
 ## [2.4.0] - 2026-12-02
 
 ### 修复

@@ -9,6 +9,21 @@ from typing import Any
 from .constants import LOG_PREFIX
 
 DEFAULT_PLATFORM = "qq"
+UNKNOWN_CALLER = "无法确认调用者身份，请在能识别平台和用户的会话中重试。"
+
+
+def tool_target(context: dict[str, Any] | None) -> str:
+    """仅使用宿主在工具顶层注入的身份；群号和推送名单都不是调用者。"""
+    if not context:
+        return ""
+    platform = context.get("platform")
+    user_id = context.get("user_id")
+    if not isinstance(platform, str) or not isinstance(user_id, str):
+        return ""
+    platform, user_id = platform.strip(), user_id.strip()
+    if not platform or ":" in platform or not user_id:
+        return ""
+    return f"{platform}:{user_id}"
 
 
 def parse_user_target(

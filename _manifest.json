@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "id": "omsociety.schedule-assistant",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "name": "日程提醒助手",
   "description": "贴心日程管家：早安播报、习惯提醒、日程管理与提醒、Notion 数据库读写，推送交给 Maisaka 主动发起",
   "author": {
@@ -16,12 +16,12 @@
     "issues": "https://github.com/OMSociety/maibot_plugin_schedule_assistant/issues"
   },
   "host_application": {
-    "min_version": "1.4.9",
-    "max_version": "1.4.99"
+    "min_version": "1.5.0",
+    "max_version": "1.5.99"
   },
   "sdk": {
-    "min_version": "2.23.0",
-    "max_version": "2.23.99"
+    "min_version": "2.24.0",
+    "max_version": "2.24.99"
   },
   "dependencies": [
     {

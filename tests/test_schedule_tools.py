@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 from schedule_assistant.schedule_store import ScheduleItem
@@ -10,6 +11,7 @@ from schedule_assistant.tools import schedule_tools as tools
 
 TZ = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 9, 10, 20, 0, tzinfo=TZ)
+CALLER = {"platform": "qq", "user_id": "10001"}
 tools._now = lambda plugin: NOW
 
 
@@ -56,6 +58,7 @@ class FakeApple:
 
 def make_plugin(store=None, apple=None):
     plugin = SimpleNamespace(
+        _ensure_services=AsyncMock(),
         _timezone=TZ,
         config=SimpleNamespace(basic=SimpleNamespace(user_ids=["qq:10001"])),
         ctx=SimpleNamespace(logger=SimpleNamespace(warning=lambda *a, **k: None)),
@@ -84,13 +87,6 @@ def test_validate_start_rejects_past_and_year_overflow():
     assert tools._validate_start(datetime(2026, 9, 9), True, NOW)
 
 
-def test_target_from_message_prefers_platform_and_sender():
-    plugin = make_plugin()
-    message = {"platform": "qq", "user_info": {"user_id": "10001"}}
-    assert tools._target_from_message(plugin, message) == "qq:10001"
-    assert tools._target_from_message(plugin, None) == "qq:10001"
-
-
 def run(coro):
     return asyncio.run(coro)
 
@@ -99,16 +95,16 @@ def test_create_schedule_persists_and_rejects_past():
     plugin = make_plugin()
     ok = run(
         tools.create_schedule(
-            plugin, "组会", "2026-09-11T09:00", "2026-09-11T10:00", False, "", None
+            plugin, "组会", "2026-09-11T09:00", "2026-09-11T10:00", False, "", CALLER
         )
     )
     assert "已创建日程" in ok
     assert len(plugin.store.items) == 1
     past = run(
-        tools.create_schedule(plugin, "旧事", "2026-09-01T09:00", "", False, "", None)
+        tools.create_schedule(plugin, "旧事", "2026-09-01T09:00", "", False, "", CALLER)
     )
     assert "已过去" in past
-    bad = run(tools.create_schedule(plugin, "格式", "明天9点", "", False, "", None))
+    bad = run(tools.create_schedule(plugin, "格式", "明天9点", "", False, "", CALLER))
     assert "时间格式无效" in bad
 
 
@@ -119,7 +115,7 @@ def test_list_schedules_defaults_to_seven_days_and_hides_past():
         ScheduleItem.create(title="过去", time="2026-09-01 09:00"),
     ]
     plugin = make_plugin(store)
-    text = run(tools.list_schedules(plugin, None, None))
+    text = run(tools.list_schedules(plugin, None, CALLER))
     assert "未来" in text and "过去" not in text
     assert "最近 7 天" in text
 
@@ -131,11 +127,11 @@ def test_update_and_delete_work():
     plugin = make_plugin(store)
     updated = run(
         tools.update_schedule(
-            plugin, item.id, "新标题", "2026-09-12T10:00", "", False, None
+            plugin, item.id, "新标题", "2026-09-12T10:00", "", False, CALLER
         )
     )
     assert "已修改" in updated and item.title == "新标题"
-    deleted = run(tools.delete_schedule(plugin, item.id, "", None))
+    deleted = run(tools.delete_schedule(plugin, item.id, "", CALLER))
     assert "已删除" in deleted and not store.items
 
 
@@ -144,7 +140,7 @@ def test_create_schedule_writes_apple_event_and_sets_uid():
     plugin = make_plugin(apple=apple)
     text = run(
         tools.create_schedule(
-            plugin, "组会", "2026-09-11T09:00", "2026-09-11T10:00", False, "", None
+            plugin, "组会", "2026-09-11T09:00", "2026-09-11T10:00", False, "", CALLER
         )
     )
     assert "已同步到 Apple 日历" in text
@@ -161,7 +157,7 @@ def test_update_schedule_rewrites_the_apple_event():
     plugin = make_plugin(store, apple)
     text = run(
         tools.update_schedule(
-            plugin, item.id, "新标题", "2026-09-12T10:00", "", False, None
+            plugin, item.id, "新标题", "2026-09-12T10:00", "", False, CALLER
         )
     )
     assert "已修改" in text
@@ -177,7 +173,7 @@ def test_update_schedule_clears_uid_when_apple_rejects():
     store.items = [item]
     plugin = make_plugin(store, FakeApple(update_ok=False))
     text = run(
-        tools.update_schedule(plugin, item.id, "组会（改）", "", "", False, None)
+        tools.update_schedule(plugin, item.id, "组会（改）", "", "", False, CALLER)
     )
     assert "已修改" in text
     assert item.apple_uid == ""
@@ -190,7 +186,7 @@ def test_delete_schedule_deletes_apple_event():
     store.items = [item]
     apple = FakeApple()
     plugin = make_plugin(store, apple)
-    text = run(tools.delete_schedule(plugin, item.id, "", None))
+    text = run(tools.delete_schedule(plugin, item.id, "", CALLER))
     assert "已删除" in text
     assert apple.calls == [("delete", "apple-1")]
     assert store.items == []
@@ -202,6 +198,6 @@ def test_delete_schedule_keeps_local_when_apple_delete_fails():
     store = FakeStore()
     store.items = [item]
     plugin = make_plugin(store, FakeApple(delete_ok=False))
-    text = run(tools.delete_schedule(plugin, item.id, "", None))
+    text = run(tools.delete_schedule(plugin, item.id, "", CALLER))
     assert "本地日程已保留" in text
     assert store.items == [item]

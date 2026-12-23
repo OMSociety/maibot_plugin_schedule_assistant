@@ -2,10 +2,11 @@
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from schedule_assistant.tools import notion_tools
 
-MESSAGE = {"platform": "qq", "user_info": {"user_id": "10001"}}
+CALLER = {"platform": "qq", "user_id": "10001"}
 PROPERTIES = {
     "内容": {"name": "内容", "type": "title"},
     "进度": {
@@ -89,6 +90,7 @@ class FakeClient:
 
 def make_plugin(client=None):
     return SimpleNamespace(
+        _ensure_services=AsyncMock(),
         config=SimpleNamespace(basic=SimpleNamespace(user_ids=["qq:10001"])),
         ctx=SimpleNamespace(
             logger=SimpleNamespace(
@@ -105,13 +107,13 @@ def run(coro):
 
 def test_guard_rejects_unlisted_session_and_missing_client():
     plugin = make_plugin(FakeClient())
-    unlisted = {"platform": "qq", "user_info": {"user_id": "20002"}}
-    assert run(notion_tools.list_databases(plugin, message=unlisted)) == (
+    unlisted = {"platform": "qq", "user_id": "20002"}
+    assert run(notion_tools.list_databases(plugin, context=unlisted)) == (
         notion_tools.TOOL_NOT_ENABLED
     )
 
     empty = make_plugin(None)
-    assert run(notion_tools.list_databases(empty, message=MESSAGE)) == (
+    assert run(notion_tools.list_databases(empty, context=CALLER)) == (
         notion_tools.NOTION_DISABLED
     )
 
@@ -119,7 +121,7 @@ def test_guard_rejects_unlisted_session_and_missing_client():
 def test_list_databases_renders_schema_lines():
     text = run(
         notion_tools.list_databases(
-            make_plugin(FakeClient()), with_schema=True, message=MESSAGE
+            make_plugin(FakeClient()), with_schema=True, context=CALLER
         )
     )
     assert "共 1 个已配置的 Notion 数据库" in text
@@ -136,7 +138,7 @@ def test_query_database_passes_filter_and_clamps_limit():
             '{"property": "进度", "equals": "未开始"}',
             '[{"property": "截止日", "direction": "ascending"}]',
             999,
-            MESSAGE,
+            CALLER,
         )
     )
     assert "查询到 1 条" in text and "写开题" in text and "id=page-1" in text
@@ -149,7 +151,7 @@ def test_query_database_passes_filter_and_clamps_limit():
 
 def test_recent_todos_lists_rows_and_clamps_limit():
     client = FakeClient()
-    text = run(notion_tools.recent_todos(make_plugin(client), "", 999, True, MESSAGE))
+    text = run(notion_tools.recent_todos(make_plugin(client), "", 999, True, CALLER))
     assert "最近 2 条待办（按最近修改倒序）" in text
     assert "1. 写开题（2026-12-01 | 未开始 | 事务，id=page-1）" in text
     assert "2. 没截止的（无截止 | 事务，id=page-9）" in text
@@ -161,16 +163,16 @@ def test_recent_todos_lists_rows_and_clamps_limit():
 def test_create_and_update_page_report_ids():
     client = FakeClient()
     plugin = make_plugin(client)
-    created = run(notion_tools.create_page(plugin, "事务", {"内容": "新条目"}, MESSAGE))
+    created = run(notion_tools.create_page(plugin, "事务", {"内容": "新条目"}, CALLER))
     assert "新建页面：新条目" in created and "id=page-2" in created
 
     updated = run(
-        notion_tools.update_page(plugin, "page-2", {"进度": "进行中"}, None, MESSAGE)
+        notion_tools.update_page(plugin, "page-2", {"进度": "进行中"}, None, CALLER)
     )
     assert updated == "已更新页面（id=page-2），属性：进度"
 
-    archived = run(notion_tools.update_page(plugin, "page-2", None, True, MESSAGE))
+    archived = run(notion_tools.update_page(plugin, "page-2", None, True, CALLER))
     assert archived == "已归档页面（id=page-2），归档状态"
-    assert run(notion_tools.update_page(plugin, "", None, None, MESSAGE)) == (
+    assert run(notion_tools.update_page(plugin, "", None, None, CALLER)) == (
         "请提供 page_id；可以用 notion_query_database 查到"
     )
